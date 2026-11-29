@@ -35,6 +35,18 @@ int main() {
     assert(parsed.valid);
     assert(parsed.format == switchruntime::SwitchModuleFormat::Nso);
     assert(parsed.segments[2].memory_offset == 0x2000);
+    auto dynamic_nso = nso;
+    put32(dynamic_nso, 0x90, 4);
+    put32(dynamic_nso, 0x94, 4);
+    put32(dynamic_nso, 0x98, 8);
+    put32(dynamic_nso, 0x9C, 8);
+    auto dynamic_info = switchruntime::inspect_switch_module(dynamic_nso.data(), dynamic_nso.size());
+    assert(dynamic_info.valid);
+    assert(dynamic_info.has_dynamic_metadata);
+    assert(dynamic_info.dynstr_offset == 4 && dynamic_info.dynstr_size == 4);
+    assert(dynamic_info.dynsym_offset == 8 && dynamic_info.dynsym_size == 8);
+    put32(dynamic_nso, 0x94, 0x100);
+    assert(!switchruntime::inspect_switch_module(dynamic_nso.data(), dynamic_nso.size()).valid);
 
     auto bad_nso = nso;
     put32(bad_nso, 0x0C, 1U); // Mark text segment compressed.
