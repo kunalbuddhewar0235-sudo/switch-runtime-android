@@ -106,7 +106,10 @@ SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
                                      std::size_t size,
                                      MemoryLedger& ledger) noexcept;
 
-SwitchModuleDynamicInfo inspect_switch_module_dynamic(const SwitchModuleImage& image) noexcept;\n\nSwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
+SwitchModuleDynamicInfo inspect_switch_module_dynamic(const SwitchModuleImage& image) noexcept;
+
+SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
+                                       std::size_t size) noexcept;
                                        std::size_t size) noexcept;
 
 } // namespace switchruntime
