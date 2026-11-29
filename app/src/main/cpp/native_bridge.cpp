@@ -88,6 +88,12 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         report += "mprotect RW restore: FAILED (errno " + std::to_string(errno) + "); ";
     }
 
+#if defined(__aarch64__)
+    // Populate the fixed host-side test stub while the page is still writable.
+    constexpr std::uint32_t code[] = {0xD503245FU, 0x52800540U, 0xD65F03C0U};
+    std::memcpy(mapping, code, sizeof(code));
+#endif
+
     bool rx_ready = false;
     if (::mprotect(mapping, static_cast<std::size_t>(page_size),
                    PROT_READ | PROT_EXEC) == 0) {
@@ -101,8 +107,6 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
     if (rx_ready) {
         // BTI c (hint on older cores), MOVZ W0,#42, RET.
         // This is a fixed host-side smoke-test stub, not guest code.
-        constexpr std::uint32_t code[] = {0xD503245FU, 0x52800540U, 0xD65F03C0U};
-        std::memcpy(mapping, code, sizeof(code));
         __builtin___clear_cache(static_cast<char*>(mapping),
                                 static_cast<char*>(mapping) + sizeof(code));
         using ProbeFunction = std::uint32_t (*)();
