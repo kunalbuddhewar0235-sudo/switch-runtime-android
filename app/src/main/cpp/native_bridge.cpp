@@ -81,30 +81,33 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         report += "mprotect R: FAILED (errno " + std::to_string(errno) + "); ";
     }
 
-    if (::mprotect(mapping, static_cast<std::size_t>(page_size),
-                   PROT_READ | PROT_WRITE) == 0) {
+    const bool rw_ready = ::mprotect(mapping, static_cast<std::size_t>(page_size),
+                                     PROT_READ | PROT_WRITE) == 0;
+    if (rw_ready) {
         report += "mprotect RW restore: OK; ";
     } else {
         report += "mprotect RW restore: FAILED (errno " + std::to_string(errno) + "); ";
     }
 
 #if defined(__aarch64__)
-    // Populate the fixed host-side test stub while the page is still writable.
+    // Populate the fixed host-side test stub only after RW was confirmed.
     constexpr std::uint32_t code[] = {0xD503245FU, 0x52800540U, 0xD65F03C0U};
-    std::memcpy(mapping, code, sizeof(code));
+    if (rw_ready) std::memcpy(mapping, code, sizeof(code));
 #endif
 
     bool rx_ready = false;
-    if (::mprotect(mapping, static_cast<std::size_t>(page_size),
-                   PROT_READ | PROT_EXEC) == 0) {
+    if (rw_ready && ::mprotect(mapping, static_cast<std::size_t>(page_size),
+                               PROT_READ | PROT_EXEC) == 0) {
         rx_ready = true;
         report += "mprotect RX: OK. ";
+    } else if (!rw_ready) {
+        report += "mprotect RX: SKIPPED (RW restore failed). ";
     } else {
         report += "mprotect RX: FAILED (errno " + std::to_string(errno) + "). ";
     }
 
 #if defined(__aarch64__)
-    if (rx_ready) {
+    if (rx_ready && rw_ready) {
         // BTI c (hint on older cores), MOVZ W0,#42, RET.
         // This is a fixed host-side smoke-test stub, not guest code.
         __builtin___clear_cache(static_cast<char*>(mapping),
