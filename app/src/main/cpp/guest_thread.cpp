@@ -32,6 +32,7 @@ bool GuestThread::initialize(std::uint64_t entry_point,
     // A runnable guest thread must always own a real guest TLS mapping.
     // Never allow a null guest TP to reach a future native context backend.
     if (initialized_ || !stack.valid() || !tls_mapping.valid() ||
+        stack.memory_owner() != tls_mapping.memory_owner() ||
         entry_point == 0 || (entry_point & 3U) != 0)
         return false;
 
