@@ -27,8 +27,9 @@ add_library(switchruntime SHARED
     switch_module.cpp
 )
 
-# AArch64-only diagnostics: host ABI, guest-TP signal roundtrip, controlled
-# guest function entry, and GPR/SIMD context capture. General execution stays off.
+# AArch64-only backend: host ABI, cooperative guest entry/resume, signal exit,
+# GPR/SIMD/FP capture, and SVC dispatch diagnostics. General module execution
+# stays disabled until Switch kernel services and executable translation exist.
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     target_sources(switchruntime PRIVATE
         aarch64_boundary.S
