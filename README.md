@@ -29,7 +29,7 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 - Bounded ELF64/AArch64 image validation: header and program-header bounds, load-segment ranges, alignment, entry-point checks, and writable-executable segment rejection.
 - Guest PT_LOAD segment mapping into the guest memory manager, with one bulk copy per file-backed segment, zero-filled BSS, merged page mappings for shared PT_LOAD pages, temporary non-executable write access during initialization, unioned per-page permissions with W^X enforcement, and rollback on failure.
 - A bounded dynamic RELA parser and AArch64 `R_AARCH64_RELATIVE` relocation application before final memory protection. Unsupported symbol-based, REL, and PLT relocations are rejected rather than guessed.
-- PT_TLS metadata validation and a reusable zero-filled TLS initialization template, including file-backed initialization bytes and alignment metadata. `GuestTlsAllocator` creates independent aligned per-thread copies, accounts their storage against the guest memory budget, and releases it through move-only RAII blocks. Guest thread-pointer installation remains unimplemented; Android's thread pointer is never changed.
+- PT_TLS metadata validation and zero-filled initialization templates. `GuestTlsAllocator` creates independent aligned staging copies; `GuestTlsMapping` copies each image into a page-aligned guest virtual mapping with read/write and non-execute permissions. The staging block can then be released, leaving GuestMemory as the authoritative TLS storage. Guest TP is set to that guest mapping address in the saved context only; Android TPIDR_EL0 is never read or changed.
 - Vulkan instance initialization, physical-device discovery, graphics/compute queue inspection, and a smoke test that creates a logical device and retrieves its graphics queue. The test device is released afterward; persistent rendering resources are not implemented.
 - The Vulkan probe does not yet create a rendering device, surface, swapchain, or execute translated shaders.
 
@@ -37,8 +37,8 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 
 - Full guest module loading and execution: segment mapping/protection, relocations, TLS, exception and syscall compatibility.
 - Nintendo Switch NSO/NRO/KIP container parsing and module loading. Standard ELF validation is an engineering foundation, not a Switch game/package loader.
-- Guest AArch64 thread context and lifecycle data model (GPRs, SIMD/FP state, SP, PC, PSTATE, guest TP value, stack bounds, and lifecycle states).
-- RAII guest stack mappings with read/write guest permissions and a guarded execution-entry check. The check validates executable guest bytes but refuses native entry because guest memory is still vector-backed, not host-executable.
+- Guest AArch64 thread context and lifecycle data model (GPRs, SIMD/FP state, SP, PC, PSTATE, guest TP value, stack bounds, and lifecycle states), owning both stack and TLS guest mappings.
+- RAII guest stack and TLS mappings with guest permissions and a guarded execution-entry check. A host/guest boundary contract validates guest state but deliberately refuses native entry because guest memory is still vector-backed, not host-executable; no host register save/restore or TPIDR_EL0 switch exists yet.
 - Targeted CPU/ABI translation for demonstrated incompatibilities.
 - NVN command decoding and Maxwell shader translation.
 - Vulkan logical-device/resource/pipeline execution and presentation.
