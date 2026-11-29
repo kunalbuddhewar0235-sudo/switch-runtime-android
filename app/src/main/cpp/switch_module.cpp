@@ -156,8 +156,9 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
     const std::uint64_t file_limit = is_nro ? result.declared_file_size : size;
     for (std::size_t i = 0; i < result.segments.size(); ++i) {
         const auto& segment = result.segments[i];
+        const bool compressed_nso = is_nso && (result.flags & (1U << i)) != 0;
         if (segment.file_size == 0 || segment.memory_size == 0 ||
-            segment.memory_size < segment.file_size)
+            (!compressed_nso && segment.memory_size < segment.file_size))
             return fail(result, "Switch module segment has invalid size");
         if (!range_valid(segment.file_offset, segment.file_size, file_limit))
             return fail(result, "Switch module segment exceeds file bounds");
