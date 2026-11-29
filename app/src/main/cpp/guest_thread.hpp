@@ -19,6 +19,9 @@ enum class GuestThreadState : std::uint8_t {
 // guest_tp is a guest virtual address only; it is never a host TLS pointer.
 struct GuestAarch64Context {
     std::array<std::uint64_t, 31> x{};
+    std::array<std::array<std::uint64_t, 2>, 32> v{};
+    std::uint32_t fpcr = 0;
+    std::uint32_t fpsr = 0;
     std::uint64_t sp = 0;
     std::uint64_t pc = 0;
     std::uint64_t pstate = 0;
