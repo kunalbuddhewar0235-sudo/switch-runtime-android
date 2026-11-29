@@ -51,8 +51,11 @@ CpuStepResult Arm64Cpu::execute(std::uint32_t insn) {
         const std::uint64_t a = left & mask;
         const std::uint64_t b = immediate & mask;
         const std::uint64_t result = (subtract ? a - b : a + b) & mask;
-        if (rd == 31U) state_.sp = result;
-        else state_.x[rd] = result;
+        if (rd == 31U) {
+            if (!set_flags) state_.sp = result; // ADD/SUB writes SP when flags are not set.
+        } else {
+            state_.x[rd] = result;
+        }
         if (set_flags) {
             state_.n = ((result >> (is_64 ? 63U : 31U)) & 1U) != 0;
             state_.z = result == 0;
