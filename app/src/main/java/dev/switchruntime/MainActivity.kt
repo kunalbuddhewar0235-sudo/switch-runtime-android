@@ -9,6 +9,8 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private external fun nativeRuntimeVersion(): String
     private external fun nativeMemoryBudgetSummary(): String
+    private external fun nativeHostAbi(): String
+    private external fun nativeVulkanCapabilities(): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,12 +26,13 @@ class MainActivity : Activity() {
             })
         }
         addLine("Switch Translation Runtime", 26f)
-        addLine("Native-first ARM64 execution with targeted compatibility translation")
-        addLine("Build: 0.1.0-dev")
+        addLine("Native-first execution; targeted translation at incompatible boundaries")
+        addLine("Build: 0.2.0-dev")
         addLine("Native core: " + nativeRuntimeVersion())
+        addLine(nativeHostAbi())
+        addLine(nativeVulkanCapabilities())
         addLine(nativeMemoryBudgetSummary())
-        addLine("Status: foundation only. Native guest execution bridge and Vulkan graphics translation are not implemented yet.")
-        addLine("Policy: run compatible code and APIs natively; bridge or translate only incompatible boundaries. NVN/Maxwell graphics require Vulkan translation for Adreno.")
+        addLine("Status: host ABI and Vulkan capability discovery implemented. Guest execution bridge and NVN/Maxwell translation remain in development.")
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
