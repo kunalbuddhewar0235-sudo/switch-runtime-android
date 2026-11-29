@@ -81,6 +81,11 @@ bool run_guest_entry_roundtrip_probe() noexcept {
         sigset_t all_signals{};
         sigset_t previous_mask{};
         if (::sigfillset(&all_signals) != 0 ||
+            ::sigdelset(&all_signals, SIGSEGV) != 0 ||
+            ::sigdelset(&all_signals, SIGBUS) != 0 ||
+            ::sigdelset(&all_signals, SIGILL) != 0 ||
+            ::sigdelset(&all_signals, SIGFPE) != 0 ||
+            ::sigdelset(&all_signals, SIGTRAP) != 0 ||
             ::pthread_sigmask(SIG_SETMASK, &all_signals, &previous_mask) != 0)
             return false;
 
