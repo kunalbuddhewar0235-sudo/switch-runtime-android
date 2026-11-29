@@ -1,5 +1,7 @@
 #include <jni.h>
 #include "memory_ledger.hpp"
+#include "native_abi.hpp"
+#include "vulkan_backend.hpp"
 
 #include <string>
 
@@ -9,7 +11,7 @@ switchruntime::MemoryLedger ledger;
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeRuntimeVersion(JNIEnv* env, jobject) {
-    constexpr char version[] = "C++20 core / ARM64 Android";
+    constexpr char version[] = "C++20 / Android ARM64 native-first runtime";
     return env->NewStringUTF(version);
 }
 
@@ -21,6 +23,18 @@ Java_dev_switchruntime_MainActivity_nativeMemoryBudgetSummary(JNIEnv* env, jobje
         "Accounting ceiling: " + std::to_string(mib(state.total_limit_bytes)) +
         " MiB; guest sub-budget: " + std::to_string(mib(state.guest_limit_bytes)) +
         " MiB. Current accounted: " + std::to_string(mib(state.total_used_bytes)) +
-        " MiB. This is an application ledger, not a kernel RAM reservation.";
+        " MiB. Application accounting only; not a kernel RAM reservation.";
     return env->NewStringUTF(summary.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_switchruntime_MainActivity_nativeHostAbi(JNIEnv* env, jobject) {
+    const auto value = switchruntime::query_native_abi();
+    return env->NewStringUTF(value.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobject) {
+    const auto value = switchruntime::query_vulkan_capabilities();
+    return env->NewStringUTF(value.c_str());
 }
