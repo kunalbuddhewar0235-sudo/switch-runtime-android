@@ -17,6 +17,7 @@ public:
     using Task = std::function<void()>;
 
     GuestWorker() = default;
+    // The owner must stop/destroy this object from a non-worker host thread.
     ~GuestWorker();
     GuestWorker(const GuestWorker&) = delete;
     GuestWorker& operator=(const GuestWorker&) = delete;
