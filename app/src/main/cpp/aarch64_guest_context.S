@@ -117,6 +117,7 @@ switchruntime_aarch64_guest_context_call:
 .type switchruntime_aarch64_guest_signal_return, %function
 switchruntime_aarch64_guest_signal_return:
 .Lguest_context_return:
+    bti     c
     // Both normal guest RET and the signal trampoline arrive here. x18 points
     // at the saved host frame; guest x18 is platform-reserved by this ABI.
     // Save scratch registers before using them to recover the host frame.
