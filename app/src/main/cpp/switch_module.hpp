@@ -19,6 +19,13 @@ struct SwitchModuleSegment {
     std::uint64_t memory_size = 0;
 };
 
+struct SwitchModuleRelocation {
+    std::uint64_t target = 0;
+    std::int64_t addend = 0;
+    std::uint32_t type = 0;
+    bool implicit_addend = false;
+};
+
 struct SwitchModuleDynamicInfo {
     bool valid = false;
     std::uint64_t mod0_address = 0;
@@ -31,6 +38,7 @@ struct SwitchModuleDynamicInfo {
     std::uint64_t rela_size = 0;
     std::uint64_t relr_address = 0;
     std::uint64_t relr_size = 0;
+    std::vector<SwitchModuleRelocation> relocations;
     std::string error;
 };
 
