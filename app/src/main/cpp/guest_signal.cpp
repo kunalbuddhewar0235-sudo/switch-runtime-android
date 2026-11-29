@@ -21,6 +21,7 @@ constexpr std::uint16_t kGuestYieldImmediate = 0x7fff;
 constexpr std::uint16_t kGuestServiceImmediateBit = 0x8000;
 std::atomic_flag g_guest_signal_guard_active = ATOMIC_FLAG_INIT;
 struct sigaction g_previous_process_actions[5]{};
+bool g_previous_process_actions_initialized = false;
 
 extern "C" {
 alignas(8) std::atomic<std::uint64_t> switchruntime_guest_active_frame{0};
@@ -128,14 +129,27 @@ bool GuestSignalGuard::install() noexcept {
     ::sigfillset(&action.sa_mask);
 
     // Snapshot every previous process action before replacing any one of
-    // them. The assembly handler can therefore safely chain a host-thread
-    // signal even while the remaining actions are being installed.
+    // them. Publish the chain table once and keep it immutable while signal
+    // handlers may be in flight. Later runs require the process actions to
+    // remain unchanged rather than racing a live signal handler with writes.
     for (std::size_t i = 0; i < kSignalCount; ++i) {
         if (::sigaction(signals_[i], nullptr, &old_actions_[i]) != 0) {
             restore();
             return false;
         }
-        g_previous_process_actions[i] = old_actions_[i];
+    }
+    if (!g_previous_process_actions_initialized) {
+        for (std::size_t i = 0; i < kSignalCount; ++i)
+            g_previous_process_actions[i] = old_actions_[i];
+        g_previous_process_actions_initialized = true;
+    } else {
+        for (std::size_t i = 0; i < kSignalCount; ++i) {
+            if (old_actions_[i].sa_handler != g_previous_process_actions[i].sa_handler ||
+                old_actions_[i].sa_flags != g_previous_process_actions[i].sa_flags) {
+                restore();
+                return false;
+            }
+        }
     }
     for (std::size_t i = 0; i < kSignalCount; ++i) {
         if (::sigaction(signals_[i], &action, nullptr) != 0) {
@@ -158,7 +172,6 @@ void GuestSignalGuard::restore() noexcept {
         }
     }
     actions_installed_ = 0;
-    for (auto& previous : g_previous_process_actions) previous = {};
     switchruntime_guest_active_frame.store(0, std::memory_order_release);
     if (stack_installed_ && ::sigaltstack(&old_stack_, nullptr) == 0)
         stack_installed_ = false;
