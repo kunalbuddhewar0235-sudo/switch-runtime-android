@@ -26,7 +26,7 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 - 5 GiB application accounting ceiling with 4 GiB guest sub-budget; this is not a kernel RAM reservation.
 - Host-backed guest buffer region manager with bounds and permission checks.
 - Host ABI diagnostics (architecture, pointer width, page size).
-- Vulkan loader initialization and physical-device discovery, including device name, API version, graphics/compute queue availability, and maximum 2D image dimension.
+- Vulkan instance initialization, physical-device discovery, graphics/compute queue inspection, and a smoke test that creates a logical device and retrieves its graphics queue. The test device is released afterward; persistent rendering resources are not implemented.
 - The Vulkan probe does not yet create a rendering device, surface, swapchain, or execute translated shaders.
 
 ## Not implemented yet
