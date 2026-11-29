@@ -126,7 +126,8 @@ cleanup:
 #if defined(__aarch64__)
 extern "C" {
 alignas(8) volatile std::uint64_t switchruntime_signal_probe_host_tp = 0;
-alignas(8) volatile std::uint64_t switchruntime_signal_probe_observed_tp = 0;\nalignas(8) volatile std::uint64_t switchruntime_signal_probe_returned_tp = 0;
+alignas(8) volatile std::uint64_t switchruntime_signal_probe_observed_tp = 0;
+alignas(8) volatile std::uint64_t switchruntime_signal_probe_returned_tp = 0;
 void switchruntime_aarch64_signal_handler(int, siginfo_t*, void*) noexcept;
 long switchruntime_aarch64_signal_roundtrip(std::uint64_t guest_tp,
                                              std::uint64_t host_tp,
