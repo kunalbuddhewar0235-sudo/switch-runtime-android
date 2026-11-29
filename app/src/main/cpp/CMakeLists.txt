@@ -6,6 +6,7 @@ add_library(switchruntime SHARED
     memory_ledger.cpp
     guest_memory.cpp
     guest_tls.cpp
+    guest_tls_mapping.cpp
     guest_thread.cpp
     guest_stack.cpp
     native_abi.cpp
