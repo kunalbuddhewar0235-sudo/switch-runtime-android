@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdint>
 #include <vector>
+#include <utility>
 
 int main() {
     switchruntime::MemoryLedger ledger(4096, 4096);
