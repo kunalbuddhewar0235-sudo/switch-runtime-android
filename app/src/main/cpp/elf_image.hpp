@@ -24,6 +24,11 @@ struct ElfImageInfo {
     bool has_tls_segment = false;
     std::uint64_t dynamic_virtual_address = 0;
     std::uint64_t dynamic_file_size = 0;
+    std::uint64_t tls_virtual_address = 0;
+    std::uint64_t tls_file_offset = 0;
+    std::uint64_t tls_file_size = 0;
+    std::uint64_t tls_memory_size = 0;
+    std::uint64_t tls_alignment = 1;
     std::vector<ElfLoadSegment> load_segments;
     std::string error;
 
