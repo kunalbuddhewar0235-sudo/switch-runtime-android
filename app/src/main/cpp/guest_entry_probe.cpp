@@ -16,17 +16,13 @@
 namespace switchruntime {
 namespace {
 
-std::uint64_t read_thread_pointer() noexcept {
 #if defined(__aarch64__)
+std::uint64_t read_thread_pointer() noexcept {
     std::uint64_t value = 0;
     asm volatile("mrs %0, tpidr_el0" : "=r"(value));
     return value;
-#else
-    return 0;
-#endif
 }
 
-#if defined(__aarch64__)
 extern "C" std::uint64_t switchruntime_aarch64_guest_entry_probe(
     GuestAarch64Context* context) noexcept;
 #endif
