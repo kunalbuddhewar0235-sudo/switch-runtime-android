@@ -29,7 +29,8 @@ private:
     bool stack_installed_ = false;
     std::size_t actions_installed_ = 0;
 #endif
-    bool active_ = false;\n    bool claimed_ = false;
+    bool active_ = false;
+    bool claimed_ = false;
 };
 
 } // namespace switchruntime
