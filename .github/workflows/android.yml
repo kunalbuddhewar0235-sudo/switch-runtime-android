@@ -21,6 +21,10 @@ jobs:
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/memory_ledger_test.cpp app/src/main/cpp/memory_ledger.cpp -o memory-ledger-test
           ./memory-ledger-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_memory_test.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o guest-memory-test
+          ./guest-memory-test
+          g++ -std=c++20 -Wall -Wextra -Werror tests/arm64_cpu_test.cpp app/src/main/cpp/arm64_cpu.cpp -o arm64-cpu-test
+          ./arm64-cpu-test
       - uses: android-actions/setup-android@v3
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
