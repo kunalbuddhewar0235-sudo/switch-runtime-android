@@ -27,6 +27,7 @@ public:
     std::uint64_t address() const noexcept { return address_; }
     std::size_t size() const noexcept { return logical_size_; }
     std::uint64_t tls_address() const noexcept { return tls_address_; }
+    std::size_t region_size() const noexcept { return mapping_size_; }
     void reset() noexcept;
 
 private:
