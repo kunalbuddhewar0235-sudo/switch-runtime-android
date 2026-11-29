@@ -37,6 +37,15 @@ bool GuestMemory::map(std::uint64_t address, std::size_t size, GuestPermission p
     return true;
 }
 
+bool GuestMemory::protect(std::uint64_t address, GuestPermission permissions) {
+    if (permissions == GuestPermission::None) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = regions_.find(address);
+    if (it == regions_.end()) return false;
+    it->second.permissions = permissions;
+    return true;
+}
+
 bool GuestMemory::unmap(std::uint64_t address) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = regions_.find(address);
