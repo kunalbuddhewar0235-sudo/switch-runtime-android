@@ -114,8 +114,10 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
 
     const auto* h = bytes + header_offset;
     result.format = is_nso ? SwitchModuleFormat::Nso : SwitchModuleFormat::Nro;
-    result.version = is_nso ? read_u32(h + 4) : 0;
+    result.version = read_u32(h + 4);
     result.flags = read_u32(h + 0x0C);
+    if (result.version != 0)
+        return fail(result, "Unsupported Switch module header version");
 
     if (is_nso) {
         result.declared_file_size = size;
@@ -156,7 +158,6 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
         if ((result.flags & 0xB8U) != 0)
             return fail(result, "NSO hash verification or ZBIC compression flags are unsupported");
     } else {
-        result.version = read_u32(h + 4);
         result.declared_file_size = read_u32(h + 8);
         for (std::size_t i = 0; i < 3; ++i) {
             const std::size_t base = 0x10 + i * 8;
