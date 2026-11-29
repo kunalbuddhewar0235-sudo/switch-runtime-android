@@ -1,5 +1,6 @@
 #include "guest_entry_probe.hpp"
 #include "aarch64_guest_context.hpp"
+#include "guest_signal.hpp"
 
 #include "guest_memory.hpp"
 #include "guest_stack.hpp"
@@ -53,6 +54,8 @@ const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept
         case GuestEntryProbeStatus::GuestSimdRegisterMismatch: return "guest SIMD pattern mismatch";
         case GuestEntryProbeStatus::GuestFpStateMismatch: return "guest FPCR/FPSR capture mismatch";
         case GuestEntryProbeStatus::GuestStackPointerMismatch: return "guest SP capture mismatch";
+        case GuestEntryProbeStatus::GuestSignalHandlerInstallFailed: return "guest signal handler installation failed";
+        case GuestEntryProbeStatus::GuestYieldTrapMismatch: return "guest cooperative-yield trap mismatch";
     }
     return "unknown guest entry probe status";
 }
@@ -134,6 +137,10 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
             !thread.make_runnable())
             return GuestEntryProbeStatus::ThreadInitializationFailed;
 
+        GuestSignalGuard guest_signal_guard;
+        if (!guest_signal_guard.install())
+            return GuestEntryProbeStatus::GuestSignalHandlerInstallFailed;
+
         sigset_t all_signals{};
         sigset_t previous_mask{};
         if (::sigfillset(&all_signals) != 0 ||
@@ -148,16 +155,26 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         auto& guest_context = thread.context_for_runtime();
         guest_context.fpcr = 0;
         guest_context.fpsr = 0;
+        guest_context.x[30] = reinterpret_cast<std::uintptr_t>(
+            &switchruntime_aarch64_guest_signal_return);
+        const GuestAarch64Context initial_context = guest_context;
 
         const auto run_one_roundtrip = [&]() noexcept -> GuestEntryProbeStatus {
+            guest_context = initial_context;
             const std::uint64_t host_tp_before = read_thread_pointer();
             std::uint64_t host_fpcr_before = 0;
             std::uint64_t host_fpsr_before = 0;
             asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_before));
             asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_before));
 
-            const std::uint64_t result =
+            std::uint64_t result =
                 switchruntime_aarch64_guest_context_call(&guest_context);
+            if (guest_context.trap.kind != GuestTrapKind::Yield ||
+                guest_context.pc != code_address + (code_size - 4U))
+                return GuestEntryProbeStatus::GuestYieldTrapMismatch;
+            // Resume at the instruction after BRK. The guest LR remains the
+            // original host return trampoline, so RET exits the same call.
+            result = switchruntime_aarch64_guest_context_call(&guest_context);
 
             const std::uint64_t host_tp_after = read_thread_pointer();
             std::uint64_t host_fpcr_after = 0;
