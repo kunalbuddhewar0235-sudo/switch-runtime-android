@@ -64,10 +64,10 @@ int main() {
     assert(overlap_memory.region_count() == 1);
     assert(overlap_ledger.snapshot().guest_used_bytes == 8192);
     std::uint32_t instruction = 0;
-    assert(overlap_memory.fetch_u32(0x40000000ULL, instruction));
-    assert(!overlap_memory.fetch_u32(0x40001000ULL, instruction));
-    assert(overlap_memory.read(0x40001000ULL, &copied, 1));
-    assert(!overlap_memory.write(0x40001000ULL, &copied, 1));
+    assert(overlap_memory.fetch_u32(0x50000000ULL, instruction));
+    assert(!overlap_memory.fetch_u32(0x50001000ULL, instruction));
+    assert(overlap_memory.read(0x50001000ULL, &copied, 1));
+    assert(!overlap_memory.write(0x50001000ULL, &copied, 1));
 
     // Permission union must not create a writable+executable page.
     auto wx = overlapping;
