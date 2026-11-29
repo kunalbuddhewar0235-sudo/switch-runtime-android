@@ -50,7 +50,10 @@ bool run_host_signal_probe() noexcept {
     void* stack_memory = ::mmap(nullptr, kAlternateStackSize,
                                 PROT_READ | PROT_WRITE,
                                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (stack_memory == MAP_FAILED) return false;
+    if (stack_memory == MAP_FAILED) {
+        g_probe_active.clear(std::memory_order_release);
+        return false;
+    }
 
     stack_t old_stack{};
     stack_t test_stack{};
