@@ -33,9 +33,26 @@ struct SwitchModuleInfo {
 
 // Validates the fixed NSO0/NRO0 container headers and segment ranges.
 // NSO LZ4 block payloads can be decoded into bounded segment buffers.
-struct SwitchModuleImage {
+class SwitchModuleImage final {
+public:
+    SwitchModuleImage() = default;
+    ~SwitchModuleImage();
+    SwitchModuleImage(const SwitchModuleImage&) = delete;
+    SwitchModuleImage& operator=(const SwitchModuleImage&) = delete;
+    SwitchModuleImage(SwitchModuleImage&& other) noexcept;
+    SwitchModuleImage& operator=(SwitchModuleImage&& other) noexcept;
+
+    void release_materialized_segments() noexcept;
+    std::uint64_t staging_bytes() const noexcept { return staging_bytes_; }
+
     SwitchModuleInfo info;
     std::array<std::vector<std::uint8_t>, 3> segments;
+
+private:
+    friend SwitchModuleImage load_switch_module(const std::uint8_t*, std::size_t,
+                                                MemoryLedger&) noexcept;
+    MemoryLedger* ledger_ = nullptr;
+    std::uint64_t staging_bytes_ = 0;
 };
 
 // Owns the GuestMemory mappings for a materialized module. Destruction rolls
@@ -66,7 +83,8 @@ bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
 // Parses and materializes each segment. Compressed NSO segments use the
 // bounded raw-LZ4 block decoder; uncompressed NSO and NRO segments are copied.
 SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
-                                     std::size_t size) noexcept;
+                                     std::size_t size,
+                                     MemoryLedger& ledger) noexcept;
 
 SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
                                        std::size_t size) noexcept;
