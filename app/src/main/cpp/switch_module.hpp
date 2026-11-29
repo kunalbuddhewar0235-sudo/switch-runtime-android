@@ -110,6 +110,5 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(const SwitchModuleImage& i
 
 SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
                                        std::size_t size) noexcept;
-                                       std::size_t size) noexcept;
 
 } // namespace switchruntime
