@@ -83,6 +83,19 @@ int main() {
     assert(mod_info.relocations[0].type == 1027);
     assert(mod_info.relocations[0].addend == 0x1234);
     assert(!mod_info.relocations[0].implicit_addend);
+    {
+        switchruntime::GuestMemory relocated_memory(mod_ledger);
+        switchruntime::SwitchModuleMapping relocated_mapping;
+        constexpr std::uint64_t load_bias = 0x40000000;
+        assert(switchruntime::map_switch_module(
+            mod_image, relocated_memory, relocated_mapping, load_bias));
+        assert(relocated_mapping.segment_address(2) == load_bias + 0x2000);
+        std::uint64_t relocated_value = 0;
+        assert(relocated_memory.read(load_bias + 0x2060,
+                                    &relocated_value, sizeof(relocated_value)));
+        assert(relocated_value == load_bias + 0x1234);
+    }
+    assert(mod_ledger.snapshot().guest_used_bytes == 0);
     auto metadata_target_nso = mod0_nso;
     put64(metadata_target_nso, 0x190, 0x2000); // Must not overwrite .dynamic.
     auto metadata_target_image = switchruntime::load_switch_module(
