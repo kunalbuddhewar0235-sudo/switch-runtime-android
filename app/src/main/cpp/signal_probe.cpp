@@ -1,5 +1,6 @@
 #include "signal_probe.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <csignal>
 #include <pthread.h>
@@ -10,12 +11,13 @@ namespace switchruntime {
 namespace {
 
 constexpr std::size_t kAlternateStackSize = 64U * 1024U;
+std::atomic_flag g_probe_active = ATOMIC_FLAG_INIT;
 volatile sig_atomic_t g_signal_seen = 0;
 volatile sig_atomic_t g_alt_stack_seen = 0;
 volatile sig_atomic_t g_host_tp_seen = 0;
-std::uintptr_t g_alt_stack_low = 0;
-std::uintptr_t g_alt_stack_high = 0;
-std::uint64_t g_expected_host_tp = 0;
+volatile std::uintptr_t g_alt_stack_low = 0;
+volatile std::uintptr_t g_alt_stack_high = 0;
+volatile std::uint64_t g_expected_host_tp = 0;
 
 std::uint64_t read_thread_pointer() noexcept {
 #if defined(__aarch64__)
@@ -42,6 +44,7 @@ void host_signal_probe_handler(int, siginfo_t*, void*) noexcept {
 } // namespace
 
 bool run_host_signal_probe() noexcept {
+    if (g_probe_active.test_and_set(std::memory_order_acquire)) return false;
     // The probe is deliberately host-only and must be serialized. It does not
     // install a handler while any guest TPIDR_EL0 or guest code is active.
     void* stack_memory = ::mmap(nullptr, kAlternateStackSize,
@@ -93,6 +96,7 @@ cleanup:
     g_alt_stack_low = 0;
     g_alt_stack_high = 0;
     g_expected_host_tp = 0;
+    g_probe_active.clear(std::memory_order_release);
     return success;
 }
 
