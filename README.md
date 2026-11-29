@@ -26,7 +26,8 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 - 5 GiB application accounting ceiling with 4 GiB guest sub-budget; this is not a kernel RAM reservation.
 - Host-backed guest buffer region manager with bounds and permission checks.
 - Host ABI diagnostics (architecture, pointer width, page size).
-- Bounded ELF64/AArch64 image validation: header and program-header bounds, load-segment ranges, alignment, entry-point checks, and writable-executable segment rejection. This is validation only; it does not map or execute guest code.
+- Bounded ELF64/AArch64 image validation: header and program-header bounds, load-segment ranges, alignment, entry-point checks, and writable-executable segment rejection.
+- Guest PT_LOAD segment mapping into the guest memory manager, with one bulk copy per file-backed segment, zero-filled BSS, temporary non-executable write access during initialization, final per-segment permissions, and rollback on mapping failure. This does not resolve relocations or execute guest code.
 - Vulkan instance initialization, physical-device discovery, graphics/compute queue inspection, and a smoke test that creates a logical device and retrieves its graphics queue. The test device is released afterward; persistent rendering resources are not implemented.
 - The Vulkan probe does not yet create a rendering device, surface, swapchain, or execute translated shaders.
 
