@@ -172,10 +172,10 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         if (signal_task_posted) {
             worker.wait_idle();
             report += signal_probe_ok.load(std::memory_order_acquire)
-                ? "Host SIGUSR1 alternate-stack/host-TLS probe: PASS. "
-                : "Host SIGUSR1 alternate-stack/host-TLS probe: FAIL. ";
+                ? "Host SIGUSR2 alternate-stack/host-TLS probe: PASS. "
+                : "Host SIGUSR2 alternate-stack/host-TLS probe: FAIL. ";
         } else {
-            report += "Host SIGUSR1 alternate-stack/host-TLS probe: SKIPPED (worker queue). ";
+            report += "Host SIGUSR2 alternate-stack/host-TLS probe: SKIPPED (worker queue). ";
         }
         worker.stop();
     } else {
