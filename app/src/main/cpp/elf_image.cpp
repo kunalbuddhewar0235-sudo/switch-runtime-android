@@ -69,7 +69,20 @@ ElfImageInfo inspect_aarch64_elf(const std::uint8_t* bytes, std::size_t size) {
             result.dynamic_virtual_address = phdr.p_vaddr;
             result.dynamic_file_size = phdr.p_filesz;
         }
-        if (phdr.p_type == PT_TLS) result.has_tls_segment = true;
+        if (phdr.p_type == PT_TLS) {
+            if (result.has_tls_segment) return fail("Multiple PT_TLS segments are unsupported");
+            if (phdr.p_filesz > phdr.p_memsz) return fail("TLS file size exceeds TLS memory size");
+            if (!range_fits(phdr.p_offset, phdr.p_filesz, size))
+                return fail("TLS template file range is out of bounds");
+            if (phdr.p_align > 1 && !power_of_two(phdr.p_align))
+                return fail("TLS alignment is not a power of two");
+            result.has_tls_segment = true;
+            result.tls_virtual_address = phdr.p_vaddr;
+            result.tls_file_offset = phdr.p_offset;
+            result.tls_file_size = phdr.p_filesz;
+            result.tls_memory_size = phdr.p_memsz;
+            result.tls_alignment = phdr.p_align > 1 ? phdr.p_align : 1;
+        }
         if (phdr.p_type != PT_LOAD) continue;
 
         if (phdr.p_filesz > phdr.p_memsz) return fail("Load segment file size exceeds memory size");
