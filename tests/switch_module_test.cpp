@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include "../app/src/main/cpp/guest_memory.hpp"
+#include "../app/src/main/cpp/memory_ledger.hpp"
 #include <vector>
 
 static void put32(std::vector<std::uint8_t>& b, std::size_t o, std::uint32_t v) {
@@ -61,6 +63,22 @@ int main() {
     assert(loaded_nso.info.valid);
     assert(loaded_nso.segments[0].size() == 4);
     assert(std::memcmp(loaded_nso.segments[0].data(), "TEST", 4) == 0);
+
+    {
+        switchruntime::MemoryLedger ledger(16 * 4096, 16 * 4096);
+        switchruntime::GuestMemory guest_memory(ledger);
+        switchruntime::SwitchModuleMapping mapping;
+        assert(switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
+        assert(mapping.active());
+        assert(mapping.segment_address(0) == 0);
+        assert(ledger.snapshot().guest_used_bytes == 3 * 4096);
+        std::array<std::uint8_t, 4> text_bytes{};
+        assert(guest_memory.read(0, text_bytes.data(), text_bytes.size()));
+        assert(std::memcmp(text_bytes.data(), "TEST", 4) == 0);
+        assert(!guest_memory.write(0, "FAIL", 4)); // RX text is not writable.
+        assert(guest_memory.write(0x2000, "DATA", 4));
+        assert(!switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
+    }
 
     auto malformed_lz4 = lz4_nso;
     malformed_lz4[0x100] = 0x00;
