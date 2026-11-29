@@ -28,6 +28,11 @@ struct SwitchModuleInfo {
     std::uint64_t bss_size = 0;
     std::array<SwitchModuleSegment, 3> segments{};
     std::array<std::uint8_t, 32> build_id{};
+    std::uint32_t dynstr_offset = 0;
+    std::uint32_t dynstr_size = 0;
+    std::uint32_t dynsym_offset = 0;
+    std::uint32_t dynsym_size = 0;
+    bool has_dynamic_metadata = false;
     std::string error;
 };
 
