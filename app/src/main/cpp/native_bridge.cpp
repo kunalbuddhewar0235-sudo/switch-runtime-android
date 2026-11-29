@@ -174,17 +174,29 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         report += "Dedicated worker host TPIDR_EL0 capture: SKIPPED (non-AArch64). ";
 #endif
         std::atomic<bool> signal_probe_ok{false};
-        const bool signal_task_posted = worker.post([&signal_probe_ok] {
+        std::atomic<bool> guest_tp_signal_probe_ok{false};
+        const bool signal_task_posted = worker.post([&signal_probe_ok, &guest_tp_signal_probe_ok] {
             signal_probe_ok.store(switchruntime::run_host_signal_probe(),
                                   std::memory_order_release);
+            guest_tp_signal_probe_ok.store(
+                switchruntime::run_guest_tp_signal_probe(),
+                std::memory_order_release);
         });
         if (signal_task_posted) {
             worker.wait_idle();
             report += signal_probe_ok.load(std::memory_order_acquire)
                 ? "Host SIGUSR2 alternate-stack/host-TLS probe: PASS. "
                 : "Host SIGUSR2 alternate-stack/host-TLS probe: FAIL. ";
+#if defined(__aarch64__)
+            report += guest_tp_signal_probe_ok.load(std::memory_order_acquire)
+                ? "AArch64 guest-TP signal trampoline roundtrip: PASS. "
+                : "AArch64 guest-TP signal trampoline roundtrip: FAIL. ";
+#else
+            report += "AArch64 guest-TP signal trampoline roundtrip: SKIPPED (non-AArch64). ";
+#endif
         } else {
             report += "Host SIGUSR2 alternate-stack/host-TLS probe: SKIPPED (worker queue). ";
+            report += "AArch64 guest-TP signal trampoline roundtrip: SKIPPED (worker queue). ";
         }
         worker.stop();
     } else {
