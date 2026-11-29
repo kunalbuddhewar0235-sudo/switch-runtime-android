@@ -37,6 +37,16 @@ bool virtual_to_file_offset(const ElfImageInfo& image, std::uint64_t address,
     return false;
 }
 
+bool relocation_target_is_writable(const ElfImageInfo& image, std::uint64_t address,
+                                    std::size_t width) {
+    for (const auto& segment : image.load_segments) {
+        if ((segment.flags & PF_W) == 0 || address < segment.virtual_address) continue;
+        const auto offset = address - segment.virtual_address;
+        if (offset <= segment.memory_size && width <= segment.memory_size - offset) return true;
+    }
+    return false;
+}
+
 bool apply_relative_relocations(const std::uint8_t* bytes, std::size_t image_size,
                                 const ElfImageInfo& image, GuestMemory& memory) {
     if (!image.has_dynamic_segment) return true;
@@ -94,6 +104,9 @@ bool apply_relative_relocations(const std::uint8_t* bytes, std::size_t image_siz
         if (type != R_AARCH64_RELATIVE || ELF64_R_SYM(relocation.r_info) != 0)
             return false;
 
+        if ((relocation.r_offset & (alignof(std::uint64_t) - 1)) != 0 ||
+            !relocation_target_is_writable(image, relocation.r_offset, sizeof(std::uint64_t)))
+            return false;
         std::uint64_t target = 0;
         if (!checked_add(relocation.r_offset, image.load_bias, target)) return false;
         std::uint64_t value = 0;
@@ -134,7 +147,33 @@ GuestLoadResult load_elf_segments(
     if (image_bytes == nullptr || image_size == 0) return fail("ELF image bytes are empty");
     if (!image.valid()) return fail("ELF image has not passed validation");
 
-    // Phase 1: map and initialize all PT_LOAD ranges as non-executable RW.
+    // Preflight every segment before allocating anything. The current
+    // GuestMemory permission model is region-wide, so page-overlapping
+    // PT_LOAD segments cannot yet be represented safely and are rejected.
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> page_ranges;
+    page_ranges.reserve(image.load_segments.size());
+    for (const auto& segment : image.load_segments) {
+        if (segment.file_size > segment.memory_size ||
+            segment.file_offset > image_size ||
+            segment.file_size > static_cast<std::uint64_t>(image_size) - segment.file_offset ||
+            segment.memory_size == 0 ||
+            segment.memory_size > std::numeric_limits<std::size_t>::max())
+            return fail("Invalid PT_LOAD file or memory range");
+        std::uint64_t start = 0, end = 0;
+        if (!checked_add(segment.virtual_address, image.load_bias, start) ||
+            !checked_add(start, segment.memory_size, end) ||
+            end > std::numeric_limits<std::uint64_t>::max() - kPageMask)
+            return fail("Guest segment address overflows");
+        const auto page_start = start & ~kPageMask;
+        const auto page_end = (end + kPageMask) & ~kPageMask;
+        for (const auto& existing : page_ranges) {
+            if (page_start < existing.second && existing.first < page_end)
+                return fail("PT_LOAD page ranges overlap; safe per-page permissions are not available yet");
+        }
+        page_ranges.emplace_back(page_start, page_end);
+    }
+
+    // Phase 1: map and initialize all prevalidated PT_LOAD ranges as RW/NX.
     for (const auto& segment : image.load_segments) {
         if (segment.file_size > segment.memory_size ||
             segment.file_offset > image_size ||
