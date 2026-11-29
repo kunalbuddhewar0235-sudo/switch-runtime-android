@@ -115,7 +115,7 @@ private:
 // temporary RW mappings are populated, then reduced to segment permissions.
 bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
                        SwitchModuleMapping& mapping,
-                       std::uint64_t load_bias = 0) noexcept;
+                       std::uint64_t load_bias = 0x40000000ULL) noexcept;
 
 // Parses and materializes each segment. Compressed NSO segments use the
 // bounded raw-LZ4 block decoder; uncompressed NSO and NRO segments are copied.
