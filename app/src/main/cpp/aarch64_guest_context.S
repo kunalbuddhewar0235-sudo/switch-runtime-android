@@ -5,10 +5,10 @@
 // ABI constraints for this diagnostic:
 // - x18 is Android's reserved platform register and carries the private host
 //   frame pointer while guest code runs. Guest code must not read or modify it.
-// - x16 is IP0 and carries the entry PC at the branch boundary.
-// - x30 is the return trampoline installed by BLR.
-// - Guest code must be a trusted, non-faulting AAPCS64 function that returns.
-// - The caller blocks asynchronous signals; synchronous faults are not caught.
+// - x16 is IP0 scratch and carries the entry PC at the branch boundary.
+// - x30 is the guest LR, initialized to the host return trampoline on first entry.
+// - Guest code must obey the AAPCS64 x18 platform-reserved rule.
+// - The caller blocks asynchronous signals and installs synchronous trap handlers.
 .text
 .p2align 2
 .global switchruntime_aarch64_guest_context_call
@@ -91,7 +91,7 @@ switchruntime_aarch64_guest_context_call:
     ldr     q31, [x17, #496]
 
     // Restore GPRs. x18 is the reserved Android platform register, x16 is
-    // the branch target/IP0, and x30 is installed by BLR as the return LR.
+    // the branch target/IP0 scratch, and x30 is the preserved guest LR.
     ldp     x0, x1, [x16, #0]
     ldp     x2, x3, [x16, #16]
     ldp     x4, x5, [x16, #32]
