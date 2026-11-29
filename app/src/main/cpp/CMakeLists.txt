@@ -14,6 +14,7 @@ add_library(switchruntime SHARED
     guest_tls_mapping.cpp
     guest_thread.cpp
     guest_worker.cpp
+    signal_probe.cpp
     guest_stack.cpp
     native_abi.cpp
     vulkan_backend.cpp
