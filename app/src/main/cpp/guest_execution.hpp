@@ -2,6 +2,7 @@
 
 #include "guest_memory.hpp"
 #include "guest_thread.hpp"
+#include "guest_context_boundary.hpp"
 
 #include <cstdint>
 
@@ -12,7 +13,9 @@ enum class GuestEntryStatus : std::uint8_t {
     InvalidThreadState,
     InvalidProgramCounter,
     EntryNotExecutable,
-    NativeExecutableMappingUnavailable
+    InvalidGuestStack,
+    InvalidGuestTls,
+    NativeContextBackendUnavailable
 };
 
 struct GuestEntryCheck {
@@ -20,25 +23,31 @@ struct GuestEntryCheck {
     std::uint32_t first_instruction = 0;
 };
 
-// Safety gate only: validates guest state and instruction-page permissions.
-// GuestMemory now uses mmap-backed regions, but a complete native context
-// switch, ABI/TLS setup, and exception boundary are not implemented. This
-// gate therefore deliberately never transfers control to the guest entry.
+// Full preflight only. Even when all guest mappings validate, this gate
+// refuses control transfer until an ABI-correct context backend exists.
 class GuestExecutionGate final {
 public:
     static GuestEntryCheck inspect(const GuestThread& thread,
                                    const GuestMemory& memory) {
         const auto& context = thread.context();
-        if (!thread.initialized() ||
-            (context.state != GuestThreadState::Runnable &&
-             context.state != GuestThreadState::Running))
+        if (!thread.initialized() || context.state != GuestThreadState::Runnable)
             return {GuestEntryStatus::InvalidThreadState, 0};
         if (context.pc == 0 || (context.pc & 3U) != 0)
             return {GuestEntryStatus::InvalidProgramCounter, 0};
-        std::uint32_t instruction = 0;
-        if (!memory.fetch_u32(context.pc, instruction))
-            return {GuestEntryStatus::EntryNotExecutable, 0};
-        return {GuestEntryStatus::NativeExecutableMappingUnavailable, instruction};
+
+        const auto boundary = GuestContextBoundary::prepare(thread, memory);
+        switch (boundary.status) {
+            case GuestBoundaryStatus::GuestStackNotMapped:
+                return {GuestEntryStatus::InvalidGuestStack, 0};
+            case GuestBoundaryStatus::GuestTlsNotMapped:
+                return {GuestEntryStatus::InvalidGuestTls, 0};
+            case GuestBoundaryStatus::EntryNotExecutable:
+                return {GuestEntryStatus::EntryNotExecutable, 0};
+            case GuestBoundaryStatus::NativeBackendUnavailable:
+                return {GuestEntryStatus::NativeContextBackendUnavailable, 0};
+            default:
+                return {GuestEntryStatus::InvalidThreadState, 0};
+        }
     }
 };
 
