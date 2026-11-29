@@ -6,11 +6,11 @@ An independent Android runtime targeting ARM64 Android devices with Vulkan-capab
 
 This is a hybrid compatibility/translation runtime, not a console emulator.
 
-- **CPU execution:** Run compatible AArch64 guest code directly on the host CPU whenever its instruction set, calling convention, memory assumptions, and execution context permit. Do not translate code that can safely run natively. Add a narrowly scoped translator or thunk only for genuinely incompatible instructions, ABI transitions, relocations, exception behavior, or privileged/system boundaries. Never use an instruction-by-instruction interpreter as the default execution path.
+- **CPU execution:** Run compatible AArch64 guest code directly on the host CPU whenever its instruction set, calling convention, memory assumptions, and execution context permit. Do not translate code that can safely run natively. Add a narrowly scoped translator or thunk only for genuinely incompatible instructions, ABI transitions, relocations, exception behavior, or privileged/system boundaries.
 - **System/API boundary:** Use native Android facilities where semantics match. Provide small compatibility shims only for guest OS calls, services, synchronization, or lifecycle behavior that Android does not provide compatibly. Do not recreate a complete Horizon OS.
-- **Graphics:** Translate Switch NVN/Maxwell graphics commands, GPU state, and shaders to Vulkan because the target Adreno GPU does not natively execute NVIDIA Maxwell/NVN workloads. Keep command/resource translation as direct and low-overhead as possible.
-- **Memory:** Use host allocations and Vulkan memory directly where layout and semantics are compatible. Add guest address mapping, format conversion, alias handling, or staging only where required. Track ownership and lifetime. The current ledger is application accounting, not a physical RAM reservation.
-- **Frame pacing:** Preserve game-requested frame timing. Dynamic resolution scaling is applied only when telemetry demonstrates that it is needed; no arbitrary FPS unlocker.
+- **Graphics:** Translate Switch NVN/Maxwell graphics commands, GPU state, and shaders to Vulkan because Adreno does not natively execute NVIDIA Maxwell/NVN workloads.
+- **Memory:** Use host allocations and Vulkan memory directly where layout and semantics are compatible. Add guest address mapping, format conversion, alias handling, or staging only where required.
+- **Frame pacing:** Preserve game-requested frame timing. Dynamic resolution scaling is applied only when telemetry demonstrates that it is needed.
 
 ## Target device
 
@@ -19,9 +19,24 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 - Android ARM64
 - Vulkan backend
 
-## Current status
+## Implemented foundation
 
-Early foundation only: Android shell, JNI boundary, native memory ledger, and host-backed guest buffer region manager. No working guest ABI bridge, CPU compatibility translator, NVN/Maxwell-to-Vulkan translator, Vulkan renderer, game loader, or playable title is available yet.
+- Android/Kotlin application shell and JNI bridge.
+- C++20 native library.
+- 5 GiB application accounting ceiling with 4 GiB guest sub-budget; this is not a kernel RAM reservation.
+- Host-backed guest buffer region manager with bounds and permission checks.
+- Host ABI diagnostics (architecture, pointer width, page size).
+- Vulkan loader initialization and physical-device discovery, including device name, API version, graphics/compute queue availability, and maximum 2D image dimension.
+- The Vulkan probe does not yet create a rendering device, surface, swapchain, or execute translated shaders.
+
+## Not implemented yet
+
+- Native guest ELF loader/entry bridge, relocations, TLS, exception and syscall compatibility.
+- Targeted CPU/ABI translation for demonstrated incompatibilities.
+- NVN command decoding and Maxwell shader translation.
+- Vulkan logical-device/resource/pipeline execution and presentation.
+- DRS based on real GPU/frame-time telemetry.
+- Game loading or commercial-title compatibility.
 
 ## Build
 
@@ -31,18 +46,15 @@ Open in Android Studio or run:
 gradle :app:assembleDebug
 ```
 
-Requires Android SDK 35 and NDK 27.2.12479018.
+Requires Android SDK 35 and NDK 27.2.12479018. GitHub Actions builds the debug APK and runs the native memory tests.
 
-## Roadmap
+## Next implementation order
 
-1. Stabilize Android/JNI and memory accounting.
-2. Implement native-first AArch64 guest entry and ABI compatibility; identify exact incompatibilities before writing any translator.
-3. Add only required translation thunks/code-cache paths for incompatible boundaries, with native execution as the default.
-4. Implement narrow Android-backed compatibility shims for required guest OS/API calls.
-5. Implement NVN command decoding and Maxwell GPU-state/shader translation to Vulkan.
-6. Map compatible guest buffers directly; implement conversion, aliasing, fences, barriers, and staging only where required.
-7. Add telemetry-driven DRS and game-owned frame pacing.
-8. Add legally sourced content/container handling only as required by the runtime.
-9. Validate on Adreno 810 with reproducible tests before making compatibility claims.
+1. Verify the Android build and live Vulkan probe on the target phone.
+2. Implement an ELF64/AArch64 loader with validation, relocation support, and explicit native-execution eligibility checks.
+3. Add only the required ABI/syscall bridges; retain direct native execution for compatible code.
+4. Implement NVN command decoding and Maxwell shader translation to Vulkan.
+5. Add Vulkan device, memory, pipeline, synchronization, and presentation paths.
+6. Add telemetry-driven DRS and validate on Adreno 810.
 
 Firmware and cryptographic keys are not distributed by this project. Any content support must respect the user's legal rights.
