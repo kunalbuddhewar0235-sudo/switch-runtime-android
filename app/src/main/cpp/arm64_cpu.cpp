@@ -22,7 +22,7 @@ CpuStepResult Arm64Cpu::execute(std::uint32_t insn) {
 
     if ((insn & 0xFFFFFC1FU) == 0xD65F0000U) {
         const unsigned rn = (insn >> 5U) & 31U;
-        state_.pc = rn == 31U ? state_.sp : state_.x[rn];
+        state_.pc = rn == 31U ? 0 : state_.x[rn];
         return CpuStepResult::Branch;
     }
 
@@ -31,9 +31,9 @@ CpuStepResult Arm64Cpu::execute(std::uint32_t insn) {
         const bool is_64 = (insn >> 31U) != 0;
         const unsigned hw = (insn >> 21U) & 3U;
         const unsigned rd = insn & 31U;
-        if ((!is_64 && hw > 1U) || rd == 31U) return CpuStepResult::Unsupported;
+        if (!is_64 && hw > 1U) return CpuStepResult::Unsupported;
         const std::uint64_t value = static_cast<std::uint64_t>((insn >> 5U) & 0xFFFFU) << (hw * 16U);
-        state_.x[rd] = is_64 ? value : static_cast<std::uint32_t>(value);
+        if (rd != 31U) state_.x[rd] = is_64 ? value : static_cast<std::uint32_t>(value);
         return CpuStepResult::Executed;
     }
 
@@ -71,7 +71,7 @@ CpuStepResult Arm64Cpu::execute(std::uint32_t insn) {
     }
 
     // Unconditional immediate branch.
-    if ((insn & 0x7C000000U) == 0x14000000U) {
+    if ((insn & 0xFC000000U) == 0x14000000U) { // B only; BL is deliberately unsupported until LR is modeled.
         const auto displacement = sign_extend(insn & 0x03FFFFFFU, 26) * 4;
         state_.pc = static_cast<std::uint64_t>(static_cast<std::int64_t>(current_pc) + displacement);
         return CpuStepResult::Branch;
