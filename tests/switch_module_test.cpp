@@ -42,7 +42,7 @@ int main() {
     put32(mod0_nso, 0x20, 0x130);
     put32(mod0_nso, 0x30, 0x150);
     put32(mod0_nso, 0x60, 0x30);
-    put32(mod0_nso, 4, 0x10);
+    put32(mod0_nso, 0x104, 0x10);
     std::memcpy(mod0_nso.data() + 0x110, "MOD0", 4);
     put32(mod0_nso, 0x114, 0x1FF0); // .dynamic at guest VA 0x2000
     put32(mod0_nso, 0x118, 0x2010); // BSS starts at 0x2020
@@ -58,7 +58,7 @@ int main() {
     assert(mod_info.dynamic_address == 0x2000);
     assert(mod_info.bss_start == 0x2020 && mod_info.bss_end == 0x3020);
     auto invalid_mod0 = mod0_nso;
-    put32(invalid_mod0, 4, 0xFFFFFFF0);
+    put32(invalid_mod0, 0x104, 0xFFFFFFF0);
     auto invalid_image = switchruntime::load_switch_module(
         invalid_mod0.data(), invalid_mod0.size(), mod_ledger);
     assert(invalid_image.info.valid);
