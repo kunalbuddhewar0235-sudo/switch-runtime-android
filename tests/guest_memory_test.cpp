@@ -8,10 +8,10 @@ int main() {
     switchruntime::GuestMemory memory(ledger);
     using switchruntime::GuestPermission;
     assert(memory.map(0x10000, 4096, GuestPermission::Read | GuestPermission::Write | GuestPermission::Execute));
-    const auto* direct = memory.host_address(0x10020, data.size(), GuestPermission::Read);
-    assert(direct == reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x10020)));
     assert(!memory.map(0x10000, 4096, GuestPermission::Read));
     const std::array<std::uint8_t, 4> data{1,2,3,4};
+    const auto* direct = memory.host_address(0x10020, data.size(), GuestPermission::Read);
+    assert(direct == reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x10020)));
     assert(memory.check_access(0x10020, data.size(), GuestPermission::Read));
     assert(memory.check_access(0x10020, data.size(), GuestPermission::Write));
     assert(memory.write(0x10020, data.data(), data.size()));
