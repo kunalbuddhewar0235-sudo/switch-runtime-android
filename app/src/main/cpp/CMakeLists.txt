@@ -8,6 +8,7 @@ add_library(switchruntime SHARED
     native_abi.cpp
     vulkan_backend.cpp
     elf_image.cpp
+    elf_loader.cpp
 )
 target_compile_features(switchruntime PRIVATE cxx_std_20)
 target_compile_options(switchruntime PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
