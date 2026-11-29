@@ -1,48 +1,48 @@
-# Switch Runtime Android
+# Switch Translation Runtime for Android
 
-An independent Android research runtime targeting ARM64 Android devices with Vulkan-capable Adreno GPUs. This repository is **not based on Peanuts Native** and does not vendor or link its code.
+An independent Android translation runtime targeting ARM64 Android devices with Vulkan-capable Adreno GPUs. This repository is built from scratch and is not based on Peanuts Native.
 
-## Current status
+## Scope: translation, not emulation
 
-This is an early engineering foundation, not a playable Nintendo Switch emulator. The initial milestone establishes an Android app, JNI boundary, native guest-memory accounting, and CI build. CPU execution, Horizon services, NVN translation, shader translation, content decryption, and game compatibility are not implemented yet.
+The project will not emulate a Nintendo Switch CPU or recreate Horizon OS as a virtual console. Its purpose is to translate guest-facing interfaces and graphics work into native Android/ARM64/Vulkan operations:
+
+- **CPU path:** use the host's ARM64 execution capabilities where compatible, with translation/bridging for guest ABI, relocations, system calls, and unsupported execution boundaries. No instruction-by-instruction CPU interpreter.
+- **Graphics path:** translate NVN-style guest graphics commands and Maxwell GPU state/shaders into Vulkan resources, pipelines, synchronization, and presentation.
+- **OS/API path:** implement only the compatibility shims and service bridges required to connect translated workloads to Android. No full Horizon OS emulator.
+- **Memory path:** map and account guest-visible buffers and GPU resources, including explicit ownership and synchronization. The current ledger is application accounting, not a physical RAM reservation.
+- **Frame path:** dynamic resolution scaling will use measured frame/GPU timings; frame pacing follows game-requested timing, without an arbitrary FPS unlocker.
 
 ## Target device
 
 - Nothing Phone 3a
 - Qualcomm Snapdragon 7s Gen 3 / Adreno 810
 - Android ARM64
-- Vulkan backend (capability detection first; rendering backend follows)
+- Vulkan backend
 
-## Design
+## Current status
 
-- Android/Kotlin shell for library, permissions, diagnostics, and lifecycle.
-- C++20 native runtime behind a small JNI boundary.
-- Guest-memory ledger with a configurable 5 GiB accounting ceiling and a 4 GiB guest allocation sub-budget. This is an application allocation policy, **not** an Android kernel-enforced physical-RAM reservation.
-- Separate modules planned for ARM64 execution, Horizon service emulation, guest address space, NVN command processing, Maxwell shader translation, Vulkan execution, and content management.
-- Dynamic resolution scaling will be implemented only after frame-time and render-target telemetry exist.
-- Frame pacing will follow game-requested timing; no arbitrary FPS unlocker is planned.
+Early foundation only: Android shell, JNI boundary, native memory ledger, and host-backed guest buffer region manager. The previous experimental ARM64 instruction interpreter has been removed from the build because it does not match the translation-only design. No working CPU translation backend, NVN/Maxwell-to-Vulkan translator, game loader, or playable title is currently available.
 
 ## Build
 
-Open this project in Android Studio or run:
+Open in Android Studio or run:
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-Requires Android SDK 35 and NDK 27.2.12479018 (Gradle can install the configured NDK).
+Requires Android SDK 35 and NDK 27.2.12479018.
 
 ## Roadmap
 
-1. Android/JNI foundation and tested memory ledger.
-2. Initial guest virtual memory regions, permissions, bounds checks, and allocation accounting.
-3. Initial ARM64 interpreter subset (MOVZ, ADD/SUB immediate, B, RET, NOP, SVC and BRK); BL is explicitly rejected until link-register behavior is implemented. Not a complete CPU implementation.
-4. Expand ARM64 instruction coverage, ABI, exceptions, and context switching.
-4. Horizon kernel and service interfaces.
-5. NVN command stream and Maxwell GPU state model.
-6. Maxwell shader translation and Vulkan resource/pipeline backend.
-7. DRS driven by measured GPU/frame timings.
-8. NSP/XCI/NCZ parsing, user-supplied keys/firmware, updates, and DLC.
-9. Device validation, thermal stability, and per-title compatibility testing.
+1. Stabilize Android/JNI and memory accounting.
+2. Define guest ABI and native ARM64 execution/translation boundary.
+3. Implement code-cache, relocation, exception, and syscall/compatibility bridges without an instruction interpreter.
+4. Implement guest graphics command decoding and NVN-to-Vulkan state/resource translation.
+5. Implement Maxwell shader translation to Vulkan shader/pipeline representations.
+6. Add guest/host resource aliasing, fences, barriers, and queue ordering.
+7. Add telemetry-driven dynamic resolution scaling and game-owned frame pacing.
+8. Add legally sourced content/container parsing and user-provided keys/firmware handling only if required by the translation pipeline.
+9. Validate on Adreno 810 with targeted translation tests before any compatibility claims.
 
-Firmware and cryptographic keys are not distributed by this project. Users must supply content they are legally entitled to use.
+Firmware and cryptographic keys are not distributed by this project. Any content support must respect the user's legal rights.
