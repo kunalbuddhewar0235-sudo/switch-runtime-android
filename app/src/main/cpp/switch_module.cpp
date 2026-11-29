@@ -492,6 +492,15 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         out.error = "Insufficient memory for relocation metadata";
         return out;
     }
+    const auto append_relocation = [&out](const SwitchModuleRelocation& relocation) {
+        if (out.relocations.size() >= kMaxRelocations) return false;
+        try {
+            out.relocations.push_back(relocation);
+            return true;
+        } catch (const std::bad_alloc&) {
+            return false;
+        }
+    };
     const std::uint8_t* rela_table = nullptr;
     std::size_t rela_available = 0;
     if (out.rela_size != 0 &&
@@ -513,7 +522,10 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         }
         std::int64_t addend = 0;
         std::memcpy(&addend, entry + 16, sizeof(addend));
-        out.relocations.push_back({target, addend, type, false});
+        if (!append_relocation({target, addend, type, false})) {
+            out.error = "Decoded Switch relocation count or memory exceeds safety limit";
+            return out;
+        }
     }
 
     const std::uint8_t* relr_table = nullptr;
@@ -532,7 +544,10 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
                 out.error = "Unsafe direct DT_RELR relocation address";
                 return out;
             }
-            out.relocations.push_back({word, 0, kAarch64Relative, true});
+            if (!append_relocation({word, 0, kAarch64Relative, true})) {
+                out.error = "Decoded Switch relocation count or memory exceeds safety limit";
+                return out;
+            }
             where = word + 8;
         } else {
             if (where == 0) {
@@ -551,7 +566,10 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
                     out.error = "DT_RELR bitmap targets non-writable module memory";
                     return out;
                 }
-                out.relocations.push_back({target, 0, kAarch64Relative, true});
+                if (!append_relocation({target, 0, kAarch64Relative, true})) {
+                    out.error = "Decoded Switch relocation count or memory exceeds safety limit";
+                    return out;
+                }
             }
             constexpr std::uint64_t kRelrBitmapSpan = 63U * 8U;
             if (where > std::numeric_limits<std::uint64_t>::max() - kRelrBitmapSpan) {
