@@ -38,3 +38,9 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
     const auto value = switchruntime::query_vulkan_capabilities();
     return env->NewStringUTF(value.c_str());
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
+    constexpr char status[] = "ELF64/AArch64 image validation: implemented. Segment mapping, relocations, TLS, syscall bridges, and guest entry execution: not yet enabled.";
+    return env->NewStringUTF(status);
+}
