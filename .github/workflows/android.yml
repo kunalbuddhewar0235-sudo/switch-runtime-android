@@ -26,6 +26,8 @@ jobs:
           ./guest-entry-probe-test
           g++ -std=c++20 -Wall -Wextra -Werror tests/guest_svc_test.cpp app/src/main/cpp/guest_svc.cpp -o guest-svc-test
           ./guest-svc-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_runtime_test.cpp app/src/main/cpp/guest_runtime.cpp app/src/main/cpp/guest_signal.cpp app/src/main/cpp/guest_svc.cpp -o guest-runtime-test
+          ./guest-runtime-test
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/memory_ledger_test.cpp app/src/main/cpp/memory_ledger.cpp -o memory-ledger-test
           ./memory-ledger-test
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_memory_test.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o guest-memory-test
