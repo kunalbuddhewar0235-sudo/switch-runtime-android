@@ -21,7 +21,25 @@ enum class GuestThreadState : std::uint8_t {
 // Versioned in-memory AArch64 guest architectural context. This is a data
 // contract only: no assembly entry/return code consumes it yet. guest_tp is a
 // guest virtual address, never a host TLS pointer.
-inline constexpr std::uint32_t kGuestAarch64ContextAbiVersion = 1;
+enum class GuestTrapKind : std::uint32_t {
+    None,
+    Yield,
+    ServiceCall,
+    SynchronousFault,
+    InvalidTrap
+};
+
+struct GuestTrapRecord final {
+    GuestTrapKind kind = GuestTrapKind::None;
+    std::uint32_t signal_number = 0;
+    std::int32_t signal_code = 0;
+    std::uint32_t service_number = 0;
+    std::uint64_t pc = 0;
+    std::uint64_t fault_address = 0;
+    std::int64_t result = 0;
+};
+
+inline constexpr std::uint32_t kGuestAarch64ContextAbiVersion = 2;
 
 struct alignas(16) GuestAarch64Context {
     std::array<std::uint64_t, 31> x{};
