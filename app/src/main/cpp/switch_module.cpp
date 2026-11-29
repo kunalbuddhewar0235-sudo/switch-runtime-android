@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <new>
+#include <utility>
 
 namespace switchruntime {
 namespace {
@@ -26,6 +28,58 @@ bool ranges_overlap(std::uint64_t a, std::uint64_t as,
                     std::uint64_t b, std::uint64_t bs) noexcept {
     if (as == 0 || bs == 0) return false;
     return a < b + bs && b < a + as;
+}
+
+
+bool decompress_lz4_block(const std::uint8_t* src, std::size_t src_size,
+                          std::uint8_t* dst, std::size_t dst_size) noexcept {
+    if ((src == nullptr && src_size != 0) || (dst == nullptr && dst_size != 0))
+        return false;
+    std::size_t si = 0;
+    std::size_t di = 0;
+    while (si < src_size) {
+        const std::uint8_t token = src[si++];
+        std::size_t literal_length = token >> 4;
+        if (literal_length == 15) {
+            std::uint8_t extension = 255;
+            while (extension == 255) {
+                if (si >= src_size) return false;
+                extension = src[si++];
+                if (literal_length > dst_size - std::min(di, dst_size) - extension)
+                    return false;
+                literal_length += extension;
+            }
+        }
+        if (literal_length > src_size - si || literal_length > dst_size - di)
+            return false;
+        if (literal_length != 0)
+            std::memcpy(dst + di, src + si, literal_length);
+        si += literal_length;
+        di += literal_length;
+        if (si == src_size) return di == dst_size;
+        if (src_size - si < 2) return false;
+        const std::size_t offset = static_cast<std::size_t>(src[si]) |
+                                   (static_cast<std::size_t>(src[si + 1]) << 8);
+        si += 2;
+        if (offset == 0 || offset > di) return false;
+        std::size_t match_length = token & 0x0F;
+        if (match_length == 15) {
+            std::uint8_t extension = 255;
+            while (extension == 255) {
+                if (si >= src_size) return false;
+                extension = src[si++];
+                if (match_length > dst_size - std::min(di, dst_size) - extension)
+                    return false;
+                match_length += extension;
+            }
+        }
+        if (match_length > dst_size - di - 4) return false;
+        match_length += 4;
+        for (std::size_t i = 0; i < match_length; ++i)
+            dst[di + i] = dst[di + i - offset];
+        di += match_length;
+    }
+    return di == dst_size;
 }
 
 SwitchModuleInfo fail(SwitchModuleInfo result, const char* reason) noexcept {
@@ -124,6 +178,41 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
 
     result.valid = true;
     return result;
+}
+
+
+SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
+                                     std::size_t size) noexcept {
+    SwitchModuleImage image;
+    image.info = inspect_switch_module(bytes, size);
+    if (!image.info.valid) return image;
+    try {
+        for (std::size_t i = 0; i < image.info.segments.size(); ++i) {
+            const auto& segment = image.info.segments[i];
+            if (segment.memory_size > std::numeric_limits<std::size_t>::max()) {
+                image.info = fail(std::move(image.info), "Segment exceeds host address space");
+                return image;
+            }
+            image.segments[i].resize(static_cast<std::size_t>(segment.memory_size), 0);
+            const auto* source = bytes + static_cast<std::size_t>(segment.file_offset);
+            const bool compressed = image.info.format == SwitchModuleFormat::Nso &&
+                                    (image.info.flags & (1U << i)) != 0;
+            const bool ok = compressed
+                ? decompress_lz4_block(source, static_cast<std::size_t>(segment.file_size),
+                                       image.segments[i].data(), image.segments[i].size())
+                : (std::memcpy(image.segments[i].data(), source,
+                               static_cast<std::size_t>(segment.file_size)), true);
+            if (!ok) {
+                image.info = fail(std::move(image.info), "NSO LZ4 segment is malformed");
+                for (auto& output : image.segments) output.clear();
+                return image;
+            }
+        }
+    } catch (const std::bad_alloc&) {
+        image.info = fail(std::move(image.info), "Insufficient memory for module segments");
+        for (auto& output : image.segments) output.clear();
+    }
+    return image;
 }
 
 } // namespace switchruntime
