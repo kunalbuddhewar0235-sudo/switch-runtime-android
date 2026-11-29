@@ -45,6 +45,7 @@ int main() {
 
     // A relative relocation must never write into a non-writable PT_LOAD.
     image.load_segments[0].flags = PF_R | PF_X;
+    image.load_bias = 0x50000000ULL;
     switchruntime::MemoryLedger rx_ledger(8192, 4096);
     switchruntime::GuestMemory rx_memory(rx_ledger);
     const auto rejected = switchruntime::load_elf_segments(
