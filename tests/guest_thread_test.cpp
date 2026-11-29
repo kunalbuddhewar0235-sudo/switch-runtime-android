@@ -49,6 +49,15 @@ int main() {
 
     switchruntime::GuestStack stack;
     assert(switchruntime::GuestStack::map(memory, 0x70001000, 0x4000, stack));
+    switchruntime::GuestThread missing_tls_thread;
+    switchruntime::GuestStack missing_tls_stack;
+    assert(switchruntime::GuestStack::map(memory, 0x73000000, 0x1000, missing_tls_stack));
+    switchruntime::GuestTlsMapping no_tls_mapping;
+    assert(!missing_tls_thread.initialize(0x40001000, std::move(missing_tls_stack),
+                                          std::move(no_tls_mapping)));
+    assert(missing_tls_stack.valid()); // failed init must not consume ownership
+    missing_tls_stack.reset();
+
     switchruntime::GuestThread thread;
     assert(thread.initialize(0x40001000, std::move(stack), std::move(tls_mapping)));
     assert(!stack.valid());
