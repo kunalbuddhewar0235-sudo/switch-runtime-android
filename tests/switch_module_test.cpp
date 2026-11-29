@@ -78,6 +78,15 @@ int main() {
     put32(dynamic_nso, 0x94, 0x100);
     assert(!switchruntime::inspect_switch_module(dynamic_nso.data(), dynamic_nso.size()).valid);
 
+    auto bad_name_nso = nso;
+    put32(bad_name_nso, 0x1C, 0x1F0);
+    put32(bad_name_nso, 0x2C, 0x20);
+    assert(!switchruntime::inspect_switch_module(bad_name_nso.data(), bad_name_nso.size()).valid);
+    auto bad_embedded_nso = nso;
+    put32(bad_embedded_nso, 0x88, 0x1F0);
+    put32(bad_embedded_nso, 0x8C, 0x40);
+    assert(!switchruntime::inspect_switch_module(bad_embedded_nso.data(), bad_embedded_nso.size()).valid);
+
     auto hash_flag_nso = nso;
     put32(hash_flag_nso, 0x0C, 1U << 3); // Hash verification is required but not implemented.
     assert(!switchruntime::inspect_switch_module(hash_flag_nso.data(), hash_flag_nso.size()).valid);
