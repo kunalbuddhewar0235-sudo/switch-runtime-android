@@ -18,6 +18,7 @@ int main() {
         assert(worker.is_worker_thread());
         completed.fetch_add(1, std::memory_order_relaxed);
     }));
+    assert(worker.post([] { throw 7; })); // a failed task must not kill the worker
     assert(worker.post([&] {
         assert(worker.is_worker_thread());
         completed.fetch_add(1, std::memory_order_relaxed);
