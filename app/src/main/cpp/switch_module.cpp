@@ -346,6 +346,10 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
     }
     const auto& text = image.info.segments[0];
     const std::uint32_t mod0_delta = read_u32(image.segments[0].data() + 4);
+    if (mod0_delta == 0) {
+        out.valid = true; // No MOD0 pointer: a module without dynamic metadata.
+        return out;
+    }
     if (mod0_delta > image.segments[0].size() ||
         image.segments[0].size() - mod0_delta < 0x1C) {
         out.error = "MOD0 pointer is outside text segment";
@@ -356,6 +360,7 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         out.error = "MOD0 magic not found at text-relative pointer";
         return out;
     }
+    out.present = true;
     const auto signed_word = [](const std::uint8_t* p) noexcept {
         return static_cast<std::int32_t>(read_u32(p));
     };
@@ -647,12 +652,14 @@ void SwitchModuleMapping::reset() noexcept {
     mapped_.fill(false);
     addresses_.fill(0);
     memory_ = nullptr;
+    load_bias_ = 0;
 }
 
 bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
-                       SwitchModuleMapping& mapping) noexcept {
+                       SwitchModuleMapping& mapping, std::uint64_t load_bias) noexcept {
     constexpr std::uint64_t page_size = 4096;
-    if (!image.info.valid || mapping.active() || mapping.memory_ != nullptr)
+    if (!image.info.valid || mapping.active() || mapping.memory_ != nullptr ||
+        (load_bias % page_size) != 0)
         return false;
 
     // Validate every address and size before reserving any guest memory.
@@ -671,20 +678,25 @@ bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
             return false;
         const auto rounded = (mapped_length + page_size - 1) & ~(page_size - 1);
         if (rounded > std::numeric_limits<std::size_t>::max() ||
-            segment.memory_offset > std::numeric_limits<std::uint64_t>::max() - rounded)
+            segment.memory_offset > std::numeric_limits<std::uint64_t>::max() - load_bias)
+            return false;
+        const auto address = load_bias + segment.memory_offset;
+        if (address > std::numeric_limits<std::uint64_t>::max() - rounded)
             return false;
         mapped_sizes[i] = static_cast<std::size_t>(rounded);
         for (std::size_t j = 0; j < i; ++j) {
+            const auto prior_address = load_bias + image.info.segments[j].memory_offset;
             const auto prior_size = static_cast<std::uint64_t>(mapped_sizes[j]);
-            if (segment.memory_offset < image.info.segments[j].memory_offset + prior_size &&
-                image.info.segments[j].memory_offset < segment.memory_offset + rounded)
+            if (address < prior_address + prior_size &&
+                prior_address < address + rounded)
                 return false;
         }
     }
 
     mapping.memory_ = &memory;
+    mapping.load_bias_ = load_bias;
     for (std::size_t i = 0; i < image.info.segments.size(); ++i) {
-        const auto address = image.info.segments[i].memory_offset;
+        const auto address = load_bias + image.info.segments[i].memory_offset;
         if (!memory.map(address, mapped_sizes[i],
                         GuestPermission::Read | GuestPermission::Write)) {
             mapping.reset();
@@ -696,6 +708,58 @@ bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
             mapping.reset();
             return false;
         }
+    }
+
+    // Apply only the validated, symbol-free AArch64 relative relocations
+    // while the new mappings are still writable. Any failure rolls back all
+    // three module mappings, so no partially relocated image escapes.
+    try {
+        const auto dynamic = inspect_switch_module_dynamic(image);
+        if (!dynamic.valid) {
+            mapping.reset();
+            return false;
+        }
+        if (dynamic.present) {
+            for (const auto& relocation : dynamic.relocations) {
+                if (relocation.target > std::numeric_limits<std::uint64_t>::max() - load_bias) {
+                    mapping.reset();
+                    return false;
+                }
+                const auto target = load_bias + relocation.target;
+                std::uint64_t relocated_value = 0;
+                if (relocation.implicit_addend) {
+                    std::uint64_t original = 0;
+                    if (!memory.read(target, &original, sizeof(original)) ||
+                        original > std::numeric_limits<std::uint64_t>::max() - load_bias) {
+                        mapping.reset();
+                        return false;
+                    }
+                    relocated_value = load_bias + original;
+                } else if (relocation.addend >= 0) {
+                    const auto addend = static_cast<std::uint64_t>(relocation.addend);
+                    if (addend > std::numeric_limits<std::uint64_t>::max() - load_bias) {
+                        mapping.reset();
+                        return false;
+                    }
+                    relocated_value = load_bias + addend;
+                } else {
+                    const auto magnitude = static_cast<std::uint64_t>(
+                        -(relocation.addend + 1)) + 1;
+                    if (magnitude > load_bias) {
+                        mapping.reset();
+                        return false;
+                    }
+                    relocated_value = load_bias - magnitude;
+                }
+                if (!memory.write(target, &relocated_value, sizeof(relocated_value))) {
+                    mapping.reset();
+                    return false;
+                }
+            }
+        }
+    } catch (const std::bad_alloc&) {
+        mapping.reset();
+        return false;
     }
 
     const GuestPermission text_permissions =
