@@ -47,8 +47,8 @@ int main() {
     auto mod0_nso = nso;
     mod0_nso.resize(0x220, 0);
     put32(mod0_nso, 0x18, 0x50); // Text contains MOD0 and LNY extension records.
-    put32(mod0_nso, 0x20, 0x130);
-    put32(mod0_nso, 0x30, 0x150);
+    put32(mod0_nso, 0x20, 0x1C0);
+    put32(mod0_nso, 0x30, 0x1E0);
     put32(mod0_nso, 0x38, 0x1000);
     put32(mod0_nso, 0x60, 0x50);
     put32(mod0_nso, 0x68, 0x80);
@@ -66,17 +66,17 @@ int main() {
     put32(mod0_nso, 0x144, 0x32594E4C); // LNY2
     put32(mod0_nso, 0x148, 1);
     put32(mod0_nso, 0x14C, 0);
-    put64(mod0_nso, 0x150, 7);      // DT_RELA
-    put64(mod0_nso, 0x158, 0x2040);
-    put64(mod0_nso, 0x160, 8);      // DT_RELASZ
-    put64(mod0_nso, 0x168, 24);
-    put64(mod0_nso, 0x170, 9);      // DT_RELAENT
-    put64(mod0_nso, 0x178, 24);
-    put64(mod0_nso, 0x180, 0);      // DT_NULL
-    put64(mod0_nso, 0x188, 0);
-    put64(mod0_nso, 0x190, 0x2060); // r_offset in writable data
-    put64(mod0_nso, 0x198, 1027);   // R_AARCH64_RELATIVE, symbol 0
-    put64(mod0_nso, 0x1A0, 0x1234); // addend
+    put64(mod0_nso, 0x1E0, 7);      // DT_RELA
+    put64(mod0_nso, 0x1B8, 0x2040);
+    put64(mod0_nso, 0x1C0, 8);      // DT_RELASZ
+    put64(mod0_nso, 0x1C8, 24);
+    put64(mod0_nso, 0x1D0, 9);      // DT_RELAENT
+    put64(mod0_nso, 0x1A8, 24);
+    put64(mod0_nso, 0x1E0, 0);      // DT_NULL
+    put64(mod0_nso, 0x1B8, 0);
+    put64(mod0_nso, 0x1C0, 0x2060); // r_offset in writable data
+    put64(mod0_nso, 0x1C8, 1027);   // R_AARCH64_RELATIVE, symbol 0
+    put64(mod0_nso, 0x1D0, 0x1234); // addend
     switchruntime::MemoryLedger mod_ledger(16 * 4096, 16 * 4096);
     auto mod_image = switchruntime::load_switch_module(
         mod0_nso.data(), mod0_nso.size(), mod_ledger);
@@ -110,7 +110,7 @@ int main() {
     }
     assert(mod_ledger.snapshot().guest_used_bytes == 0);
     auto metadata_target_nso = mod0_nso;
-    put64(metadata_target_nso, 0x190, 0x2000); // Must not overwrite .dynamic.
+    put64(metadata_target_nso, 0x1C0, 0x2000); // Must not overwrite .dynamic.
     auto metadata_target_image = switchruntime::load_switch_module(
         metadata_target_nso.data(), metadata_target_nso.size(), mod_ledger);
     assert(metadata_target_image.info.valid);
@@ -142,8 +142,8 @@ int main() {
     bad_relro_image.release_materialized_segments();
 
     auto plt_nso = mod0_nso;
-    put64(plt_nso, 0x150, 23); // DT_JMPREL: PLT relocation table unsupported.
-    put64(plt_nso, 0x158, 0x2040);
+    put64(plt_nso, 0x1E0, 23); // DT_JMPREL: PLT relocation table unsupported.
+    put64(plt_nso, 0x1B8, 0x2040);
     auto plt_image = switchruntime::load_switch_module(
         plt_nso.data(), plt_nso.size(), mod_ledger);
     assert(plt_image.info.valid);
@@ -151,16 +151,16 @@ int main() {
     plt_image.release_materialized_segments();
 
     auto relr_nso = mod0_nso;
-    put64(relr_nso, 0x150, 36); // DT_RELR
-    put64(relr_nso, 0x158, 0x2040);
-    put64(relr_nso, 0x160, 35); // DT_RELRSZ
-    put64(relr_nso, 0x168, 16);
-    put64(relr_nso, 0x170, 37); // DT_RELRENT
-    put64(relr_nso, 0x178, 8);
-    put64(relr_nso, 0x180, 0);  // DT_NULL
-    put64(relr_nso, 0x188, 0);
-    put64(relr_nso, 0x190, 0x2060); // Direct RELR address.
-    put64(relr_nso, 0x198, 1U | (1U << 1) | (1U << 3)); // Bitmap: +0, +16.
+    put64(relr_nso, 0x1E0, 36); // DT_RELR
+    put64(relr_nso, 0x1B8, 0x2040);
+    put64(relr_nso, 0x1C0, 35); // DT_RELRSZ
+    put64(relr_nso, 0x1C8, 16);
+    put64(relr_nso, 0x1D0, 37); // DT_RELRENT
+    put64(relr_nso, 0x1A8, 8);
+    put64(relr_nso, 0x1E0, 0);  // DT_NULL
+    put64(relr_nso, 0x1B8, 0);
+    put64(relr_nso, 0x1C0, 0x2060); // Direct RELR address.
+    put64(relr_nso, 0x1C8, 1U | (1U << 1) | (1U << 3)); // Bitmap: +0, +16.
     auto relr_image = switchruntime::load_switch_module(
         relr_nso.data(), relr_nso.size(), mod_ledger);
     assert(relr_image.info.valid);
@@ -171,7 +171,7 @@ int main() {
     assert(relr_info.relocations[1].target == 0x2068);
     assert(relr_info.relocations[2].target == 0x2078);
     assert(relr_info.relocations[0].implicit_addend);
-    put64(relr_nso, 0x1B0, 0x100); // Existing implicit addend at target 0x2060.
+    put64(relr_nso, 0x1E0, 0x100); // Existing implicit addend at target 0x2060.
     auto relr_image_with_addend = switchruntime::load_switch_module(
         relr_nso.data(), relr_nso.size(), mod_ledger);
     assert(relr_image_with_addend.info.valid);
@@ -194,7 +194,7 @@ int main() {
     relr_image.release_materialized_segments();
 
     auto bad_symbol_nso = mod0_nso;
-    put64(bad_symbol_nso, 0x198, (std::uint64_t{1} << 32) | 1027U);
+    put64(bad_symbol_nso, 0x1C8, (std::uint64_t{1} << 32) | 1027U);
     auto bad_symbol_image = switchruntime::load_switch_module(
         bad_symbol_nso.data(), bad_symbol_nso.size(), mod_ledger);
     assert(bad_symbol_image.info.valid);
