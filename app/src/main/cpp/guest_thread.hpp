@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guest_tls.hpp"
+#include "guest_stack.hpp"
 
 #include <array>
 #include <cstdint>
@@ -39,12 +40,10 @@ public:
     GuestThread(GuestThread&&) noexcept = default;
     GuestThread& operator=(GuestThread&&) noexcept = default;
 
-    // guest_tls_address is a guest VA reserved by the caller. The TLS block
-    // remains host-backed storage; this method never treats its host pointer
-    // as a guest address or changes the host thread pointer.
+    // The stack must already be mapped in GuestMemory. TLS bytes remain
+    // host-backed until a guest-address mapping is implemented.
     bool initialize(std::uint64_t entry_point,
-                    std::uint64_t stack_base,
-                    std::uint64_t stack_size,
+                    GuestStack&& stack,
                     std::uint64_t guest_tls_address,
                     GuestTlsBlock&& tls_block);
 
@@ -62,6 +61,7 @@ public:
 private:
     GuestAarch64Context context_{};
     GuestTlsBlock tls_{};
+    GuestStack stack_{};
     bool initialized_ = false;
 };
 
