@@ -1,0 +1,211 @@
+#include "guest_signal.hpp"
+
+#include "guest_thread.hpp"
+
+#include <atomic>
+#include <cerrno>
+#include <cstdint>
+#include <cstring>
+#include <pthread.h>
+#include <sys/mman.h>
+#include <sys/ucontext.h>
+#include <unistd.h>
+
+namespace switchruntime {
+namespace {
+
+#if defined(__aarch64__)
+constexpr std::size_t kAlternateStackSize = 64U * 1024U;
+constexpr std::size_t kHostFrameContextOffset = 192;
+constexpr std::uint16_t kGuestYieldImmediate = 0x7fff;
+constexpr std::uint16_t kGuestServiceImmediateBit = 0x8000;
+std::atomic_flag g_guest_signal_guard_active = ATOMIC_FLAG_INIT;
+
+extern "C" void switchruntime_aarch64_guest_signal_handler(
+    int, siginfo_t*, void*) noexcept;
+extern "C" void switchruntime_aarch64_guest_signal_return() noexcept;
+
+struct Aarch64ContextHeader {
+    std::uint32_t magic;
+    std::uint32_t size;
+};
+
+struct Aarch64EsrContext {
+    Aarch64ContextHeader head;
+    std::uint64_t esr;
+};
+
+constexpr std::uint32_t kEsrContextMagic = 0x45535201;
+constexpr std::uint32_t kExceptionClassBrk64 = 0x3c;
+
+bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept {
+    const auto* cursor = reinterpret_cast<const std::uint8_t*>(mc.__reserved);
+    const auto* end = cursor + sizeof(mc.__reserved);
+    while (cursor + sizeof(Aarch64ContextHeader) <= end) {
+        const auto* header = reinterpret_cast<const Aarch64ContextHeader*>(cursor);
+        if (header->magic == 0 && header->size == 0) break;
+        if (header->size < sizeof(Aarch64ContextHeader) ||
+            (header->size & 15U) != 0 ||
+            cursor + header->size > end)
+            return false;
+        if (header->magic == kEsrContextMagic &&
+            header->size >= sizeof(Aarch64EsrContext)) {
+            const auto* esr_context =
+                reinterpret_cast<const Aarch64EsrContext*>(cursor);
+            const std::uint64_t esr = esr_context->esr;
+            const auto exception_class =
+                static_cast<std::uint32_t>((esr >> 26U) & 0x3fU);
+            if (exception_class != kExceptionClassBrk64) return false;
+            immediate = static_cast<std::uint16_t>(esr & 0xffffU);
+            return true;
+        }
+        cursor += header->size;
+    }
+    return false;
+}
+#endif
+
+} // namespace
+
+GuestSignalGuard::~GuestSignalGuard() {
+    restore();
+}
+
+bool GuestSignalGuard::install() noexcept {
+#if !defined(__aarch64__)
+    return false;
+#else
+    if (active_ || g_guest_signal_guard_active.test_and_set(std::memory_order_acquire))
+        return false;
+
+    alternate_stack_ = ::mmap(nullptr, kAlternateStackSize,
+                              PROT_READ | PROT_WRITE,
+                              MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (alternate_stack_ == MAP_FAILED) {
+        alternate_stack_ = nullptr;
+        g_guest_signal_guard_active.clear(std::memory_order_release);
+        return false;
+    }
+
+    if (::sigaltstack(nullptr, &old_stack_) != 0) {
+        ::munmap(alternate_stack_, kAlternateStackSize);
+        alternate_stack_ = nullptr;
+        g_guest_signal_guard_active.clear(std::memory_order_release);
+        return false;
+    }
+
+    stack_t new_stack{};
+    new_stack.ss_sp = alternate_stack_;
+    new_stack.ss_size = kAlternateStackSize;
+    new_stack.ss_flags = 0;
+    if (::sigaltstack(&new_stack, nullptr) != 0) {
+        ::munmap(alternate_stack_, kAlternateStackSize);
+        alternate_stack_ = nullptr;
+        g_guest_signal_guard_active.clear(std::memory_order_release);
+        return false;
+    }
+    stack_installed_ = true;
+
+    signals_[0] = SIGTRAP;
+    signals_[1] = SIGSEGV;
+    signals_[2] = SIGBUS;
+    signals_[3] = SIGILL;
+    signals_[4] = SIGFPE;
+
+    struct sigaction action{};
+    action.sa_sigaction = switchruntime_aarch64_guest_signal_handler;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    ::sigfillset(&action.sa_mask);
+
+    for (std::size_t i = 0; i < kSignalCount; ++i) {
+        if (::sigaction(signals_[i], &action, &old_actions_[i]) != 0) {
+            restore();
+            return false;
+        }
+        ++actions_installed_;
+    }
+
+    active_ = true;
+    return true;
+#endif
+}
+
+void GuestSignalGuard::restore() noexcept {
+#if defined(__aarch64__)
+    for (std::size_t i = actions_installed_; i > 0; --i) {
+        if (::sigaction(signals_[i - 1], &old_actions_[i - 1], nullptr) != 0) {
+            // Continue restoring the remaining process-wide signal actions.
+        }
+    }
+    actions_installed_ = 0;
+    if (stack_installed_) {
+        if (::sigaltstack(&old_stack_, nullptr) == 0) stack_installed_ = false;
+    }
+    if (alternate_stack_ != nullptr) {
+        ::munmap(alternate_stack_, kAlternateStackSize);
+        alternate_stack_ = nullptr;
+    }
+    if (active_ || g_guest_signal_guard_active.test_and_set(std::memory_order_acquire)) {
+        g_guest_signal_guard_active.clear(std::memory_order_release);
+    }
+#endif
+    active_ = false;
+}
+
+#if defined(__aarch64__)
+extern "C" __attribute__((noinline))
+void switchruntime_guest_signal_dispatch(int signal_number,
+                                         siginfo_t* info,
+                                         void* raw_context,
+                                         std::uint64_t guest_tp,
+                                         std::uint64_t host_frame) noexcept {
+    if (raw_context == nullptr || host_frame == 0) return;
+
+    auto* context_slot = reinterpret_cast<GuestAarch64Context**>(
+        static_cast<std::uintptr_t>(host_frame + kHostFrameContextOffset));
+    GuestAarch64Context* guest = *context_slot;
+    if (guest == nullptr) return;
+
+    auto* signal_context = static_cast<ucontext_t*>(raw_context);
+    auto& machine = signal_context->uc_mcontext;
+    const std::uint64_t fault_pc = machine.pc;
+
+    guest->pstate = machine.pstate;
+    guest->guest_tp = guest_tp;
+    guest->trap = {};
+    guest->trap.signal_number = static_cast<std::uint32_t>(signal_number);
+    guest->trap.signal_code = info == nullptr ? 0 : info->si_code;
+    guest->trap.pc = fault_pc;
+    guest->trap.fault_address = info == nullptr ? 0 :
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(info->si_addr));
+
+    if (signal_number == SIGTRAP) {
+        std::uint16_t immediate = 0;
+        if (!find_brk_immediate(machine, immediate)) {
+            guest->trap.kind = GuestTrapKind::InvalidTrap;
+        } else if (immediate == kGuestYieldImmediate) {
+            guest->trap.kind = GuestTrapKind::Yield;
+            guest->pc = fault_pc + 4U;
+        } else if ((immediate & kGuestServiceImmediateBit) != 0) {
+            guest->trap.kind = GuestTrapKind::ServiceCall;
+            guest->trap.service_number =
+                static_cast<std::uint32_t>(immediate & ~kGuestServiceImmediateBit);
+            guest->pc = fault_pc + 4U;
+        } else {
+            guest->trap.kind = GuestTrapKind::InvalidTrap;
+        }
+    } else {
+        guest->trap.kind = GuestTrapKind::SynchronousFault;
+        guest->pc = fault_pc;
+    }
+
+    // rt_sigreturn restores the guest register file, then transfers to the
+    // common assembly landing pad. x18 is platform-reserved and carries the
+    // private host frame pointer; the landing pad restores host SP/TLS/GPRs.
+    machine.regs[18] = host_frame;
+    machine.pc = reinterpret_cast<std::uintptr_t>(
+        &switchruntime_aarch64_guest_signal_return);
+}
+#endif
+
+} // namespace switchruntime
