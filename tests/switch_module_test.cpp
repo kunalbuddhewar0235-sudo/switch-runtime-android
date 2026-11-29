@@ -143,8 +143,8 @@ int main() {
     bad_relro_image.release_materialized_segments();
 
     auto plt_nso = mod0_nso;
-    put64(plt_nso, 0x1E0, 23); // DT_JMPREL: PLT relocation table unsupported.
-    put64(plt_nso, 0x1B8, 0x2040);
+    put64(plt_nso, 0x180, 23); // DT_JMPREL: PLT relocation table unsupported.
+    put64(plt_nso, 0x188, 0x2040);
     auto plt_image = switchruntime::load_switch_module(
         plt_nso.data(), plt_nso.size(), mod_ledger);
     assert(plt_image.info.valid);
@@ -152,13 +152,13 @@ int main() {
     plt_image.release_materialized_segments();
 
     auto relr_nso = mod0_nso;
-    put64(relr_nso, 0x1E0, 36); // DT_RELR
-    put64(relr_nso, 0x1B8, 0x2040);
-    put64(relr_nso, 0x1C0, 35); // DT_RELRSZ
-    put64(relr_nso, 0x1C8, 16);
-    put64(relr_nso, 0x1D0, 37); // DT_RELRENT
+    put64(relr_nso, 0x180, 36); // DT_RELR
+    put64(relr_nso, 0x188, 0x2040);
+    put64(relr_nso, 0x190, 35); // DT_RELRSZ
+    put64(relr_nso, 0x198, 16);
+    put64(relr_nso, 0x1A0, 37); // DT_RELRENT
     put64(relr_nso, 0x1A8, 8);
-    put64(relr_nso, 0x1E0, 0);  // DT_NULL
+    put64(relr_nso, 0x1B0, 0);  // DT_NULL
     put64(relr_nso, 0x1B8, 0);
     put64(relr_nso, 0x1C0, 0x2060); // Direct RELR address.
     put64(relr_nso, 0x1C8, 1U | (1U << 1) | (1U << 3)); // Bitmap: +0, +16.
@@ -172,7 +172,7 @@ int main() {
     assert(relr_info.relocations[1].target == 0x2068);
     assert(relr_info.relocations[2].target == 0x2078);
     assert(relr_info.relocations[0].implicit_addend);
-    put64(relr_nso, 0x1E0, 0x100); // Existing implicit addend at target 0x2060.
+    put64(relr_nso, 0x1B0, 0x100); // Existing implicit addend at target 0x2060.
     auto relr_image_with_addend = switchruntime::load_switch_module(
         relr_nso.data(), relr_nso.size(), mod_ledger);
     assert(relr_image_with_addend.info.valid);
