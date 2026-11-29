@@ -32,7 +32,7 @@ Adreno does not natively execute NVIDIA Maxwell/NVN command streams or shader bi
 
 ## Memory
 
-Use direct host allocations for compatible guest buffers. Add guest virtual-address bookkeeping, aliasing, staging, or format conversion only when required by guest-visible semantics or Vulkan constraints. Every mapping must have explicit ownership, lifetime, synchronization, and failure cleanup. Guest regions are anonymous private `mmap` allocations; permission changes use `mprotect`, and unmap releases both the host mapping and guest ledger reservation.
+Use direct host allocations for compatible guest buffers. Add guest virtual-address bookkeeping, aliasing, staging, or format conversion only when required by guest-visible semantics or Vulkan constraints. Every mapping must have explicit ownership, lifetime, synchronization, and failure cleanup. Guest regions are anonymous private `mmap` allocations reserved at the exact requested guest virtual address using collision-safe `MAP_FIXED_NOREPLACE`; an occupied address is rejected and never replaced. Thus the host pointer equals the guest VA for mapped regions, preserving native PC-relative and absolute guest address semantics. Permission changes use `mprotect`, and unmap releases both the host mapping and guest ledger reservation. This exact-address strategy remains subject to Android process-map collisions and requires on-device verification.
 
 The initial ledger has two accounting classes: guest allocations (maximum 4 GiB) and runtime allocations (shared remaining capacity under a 5 GiB total ceiling). This is application-level accounting, not a kernel-enforced physical RAM reservation. Vulkan driver-private allocations and Android system memory are not fully controlled by this ledger.
 
