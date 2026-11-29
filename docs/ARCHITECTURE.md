@@ -43,7 +43,10 @@ The initial ledger has two accounting classes: guest allocations (maximum 4 GiB)
 - Memory ledger and basic host-backed guest buffer region manager with bounds/permission checks.
 - Host ABI diagnostics.
 - Vulkan instance creation, physical-device/queue capability enumeration, and logical-device/graphics-queue smoke test (device is destroyed after validation).
-- No guest code loader/entry bridge, targeted CPU translator, NVN decoder, Maxwell shader translator, Vulkan logical device, or renderer yet.
+- Bounded ELF64/AArch64 validation is implemented, including segment bounds, alignment, W^X rejection, and executable entry-point checks. It does not map or execute code.
+- No segment mapper/protection finalizer, relocation resolver, TLS setup, exception/syscall bridge, or native entry bridge yet.
+- Nintendo Switch NSO/NRO/KIP module/container loading is not implemented; ELF validation alone cannot load a retail Switch title.
+- No targeted CPU translator, NVN decoder, Maxwell shader translator, Vulkan rendering pipeline, or renderer yet.
 
 ## Engineering rules
 
