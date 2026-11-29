@@ -48,7 +48,7 @@ GuestTlsMapping& GuestTlsMapping::operator=(GuestTlsMapping&& other) noexcept {
 
 bool GuestTlsMapping::map(GuestMemory& memory, std::uint64_t guest_address,
                           const GuestTlsBlock& source, GuestTlsMapping& output) {
-    if (output.valid() || !source || (source.size() != 0 && source.data() == nullptr))
+    if (output.valid() || guest_address == 0 || !source || (source.size() != 0 && source.data() == nullptr))
         return false;
 
     const std::uint64_t alignment = std::max<std::uint64_t>(
