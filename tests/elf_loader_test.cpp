@@ -52,6 +52,7 @@ int main() {
     // Two PT_LOAD segments share the first page. The shared page receives
     // RX (union), while the second page remains read-only and non-executable.
     auto overlapping = image;
+    overlapping.load_bias = 0x50000000ULL;
     overlapping.has_tls_segment = false;
     overlapping.load_segments[0].memory_size = 0x800;
     overlapping.load_segments.push_back({0x800, 4096, 0, 16, 4096, 4}); // PF_R
@@ -70,6 +71,7 @@ int main() {
 
     // Permission union must not create a writable+executable page.
     auto wx = overlapping;
+    wx.load_bias = 0x60000000ULL;
     wx.load_segments[1].flags = 6; // PF_R | PF_W; shared page would become RWX
     switchruntime::MemoryLedger wx_ledger(16384, 8192);
     switchruntime::GuestMemory wx_memory(wx_ledger);
