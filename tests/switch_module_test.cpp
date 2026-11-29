@@ -34,6 +34,7 @@ int main() {
     assert(parsed.segments[2].memory_offset == 0x2000);
 
     auto bad_nso = nso;
+    put32(bad_nso, 0x0C, 1U); // Mark text segment compressed.
     put32(bad_nso, 0x60, 0x1000);
     assert(!switchruntime::inspect_switch_module(bad_nso.data(), bad_nso.size()).valid);
 
