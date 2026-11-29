@@ -2,6 +2,8 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <sys/mman.h>
+#include <unistd.h>
 
 int main() {
     switchruntime::MemoryLedger ledger(16384, 12288);
@@ -31,6 +33,17 @@ int main() {
     assert(memory.write(0x10000, &word, sizeof(word)));
     assert(memory.unmap(0x10000));
     assert(!memory.unmap(0x10000));
+
+    // A collision with an unrelated host mapping must fail without replacing it.
+    void* occupied = ::mmap(nullptr, 4096, PROT_READ | PROT_WRITE,
+                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    assert(occupied != MAP_FAILED);
+    *static_cast<volatile std::uint8_t*>(occupied) = 0xA7;
+    const auto occupied_address = static_cast<std::uint64_t>(
+        reinterpret_cast<std::uintptr_t>(occupied));
+    assert(!memory.map(occupied_address, 4096, GuestPermission::Read));
+    assert(*static_cast<volatile std::uint8_t*>(occupied) == 0xA7);
+    assert(::munmap(occupied, 4096) == 0);
     assert(ledger.snapshot().guest_used_bytes == 0);
     return 0;
 }
