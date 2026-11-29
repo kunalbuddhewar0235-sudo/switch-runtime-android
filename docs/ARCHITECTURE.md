@@ -40,11 +40,11 @@ The initial ledger has two accounting classes: guest allocations (maximum 4 GiB)
 
 - Android/Kotlin shell and JNI bridge.
 - C++20 native library.
-- Memory ledger and basic host-backed guest buffer region manager with bounds/permission checks.
+- Memory ledger and host-backed guest buffer region manager with bounds checks and per-4-KiB-page read/write/execute enforcement.
 - Host ABI diagnostics.
 - Vulkan instance creation, physical-device/queue capability enumeration, and logical-device/graphics-queue smoke test (device is destroyed after validation).
 - Bounded ELF64/AArch64 validation is implemented, including segment bounds, alignment, W^X rejection, and executable entry-point checks.
-- PT_LOAD segments can be mapped into GuestMemory with bulk file-backed copies, zero-filled BSS, final segment permissions, and failure rollback.
+- PT_LOAD segments can share mapped pages: the loader merges contiguous page runs, copies file-backed bytes in bulk, relies on zero-filled backing for BSS, and applies the union of each page's PT_LOAD permissions. Shared-page permission unions that would create RWX mappings are rejected. Mapping failures roll back guest accounting.
 - The loader parses bounded dynamic RELA metadata and applies `R_AARCH64_RELATIVE` relocations before final permissions. Symbol-based, REL, and PLT relocations are rejected pending a real symbol resolver.
 - PT_TLS metadata is validated and converted into a reusable zero-filled initialization template with alignment metadata. Per-thread TLS block allocation and guest thread-pointer setup remain disabled; Android's TPIDR_EL0 is not modified.
 - No segment mapper/protection finalizer, relocation resolver, TLS setup, exception/syscall bridge, or native entry bridge yet.
