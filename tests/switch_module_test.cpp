@@ -84,6 +84,8 @@ int main() {
         assert(loaded_nso.staging_bytes() == 0);
         assert(ledger.snapshot().total_used_bytes == 3 * 4096);
     }
+    assert(ledger.snapshot().guest_used_bytes == 0);
+    assert(ledger.snapshot().total_used_bytes == 0);
 
     auto malformed_lz4 = lz4_nso;
     malformed_lz4[0x100] = 0x00;
@@ -112,5 +114,14 @@ int main() {
     put32(truncated, 0x14, 0x1000);
     assert(!switchruntime::inspect_switch_module(truncated.data(), truncated.size()).valid);
     assert(!switchruntime::inspect_switch_module(nullptr, 0).valid);
+
+    {
+        switchruntime::MemoryLedger constrained_ledger(64, 64);
+        auto rejected_budget = switchruntime::load_switch_module(
+            lz4_nso.data(), lz4_nso.size(), constrained_ledger);
+        assert(!rejected_budget.info.valid);
+        assert(rejected_budget.staging_bytes() == 0);
+        assert(constrained_ledger.snapshot().total_used_bytes == 0);
+    }
     return 0;
 }
