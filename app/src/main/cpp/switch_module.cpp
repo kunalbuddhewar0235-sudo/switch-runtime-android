@@ -418,6 +418,7 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
     std::size_t dynamic_table_size = 0;
     bool have_rela = false, have_relasz = false, have_relaent = false;
     bool have_relr = false, have_relrsz = false, have_relrent = false;
+    bool unsupported_relocation_format = false;
     std::uint64_t rela_entry_size = 0, relr_entry_size = 0;
     const std::size_t entries = std::min<std::size_t>(available / 16, 65536);
     for (std::size_t i = 0; i < entries; ++i) {
@@ -450,6 +451,15 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
             case 37:
                 if (have_relrent) { out.error = "Duplicate DT_RELRENT entry"; return out; }
                 have_relrent = true; relr_entry_size = value; break;
+            case 2: case 17: case 18: case 19: case 20: case 23:
+                unsupported_relocation_format |= value != 0;
+                break;
+            case 22:
+                unsupported_relocation_format = true;
+                break;
+            case 30:
+                unsupported_relocation_format |= (value & 4U) != 0;
+                break;
             default: break;
         }
     }
@@ -457,7 +467,11 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         out.error = "MOD0 dynamic table has no bounded DT_NULL terminator";
         return out;
     }
-    if (have_rela != have_relasz || have_relr != have_relrsz ||
+    if (unsupported_relocation_format) {
+        out.error = "Module requests unsupported REL, PLT, or text relocations";
+        return out;
+    }
+    if (have_rela != have_relasz ||
         (have_rela && (out.rela_address == 0 || out.rela_size == 0 ||
                        !have_relaent || rela_entry_size != 24 ||
                        out.rela_size % rela_entry_size != 0)) ||
