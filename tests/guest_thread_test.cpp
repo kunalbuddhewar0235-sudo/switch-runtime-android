@@ -31,6 +31,10 @@ int main() {
     assert(memory.read(0x71000000, tls_copy, sizeof(tls_copy)));
     for (std::size_t i = 0; i < template_bytes.size(); ++i)
         assert(tls_copy[i] == template_bytes[i]);
+    std::uint8_t changed_tls = 0xA5;
+    assert(memory.write(0x71000000, &changed_tls, 1));
+    assert(memory.read(0x71000000, tls_copy, 1) && tls_copy[0] == changed_tls);
+    assert(!memory.fetch_u32(0x71000000, *reinterpret_cast<std::uint32_t*>(tls_copy)));
     tls = switchruntime::GuestTlsBlock{}; // guest mapping is now authoritative
     assert(ledger.snapshot().guest_used_bytes == 4096 + 4096);
 
