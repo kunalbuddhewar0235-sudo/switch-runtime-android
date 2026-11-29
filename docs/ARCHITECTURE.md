@@ -1,34 +1,33 @@
-# Runtime architecture and implementation boundaries
+# Translation runtime architecture
+
+## Non-goal: console emulation
+
+This project is a translation and compatibility layer, not a Nintendo Switch emulator. It will not implement a guest CPU interpreter or recreate a complete Horizon OS virtual machine. The goal is to bridge guest ABI/services and translate guest graphics work into Android-native operations.
+
+## Translation pipeline
+
+1. **Guest entry and ABI bridge:** establish calling conventions, register/context handoff, relocations, exception boundaries, and syscall/service interception.
+2. **ARM64 execution:** exploit the fact that the target Android device is also AArch64. Execute compatible guest code natively where safe; translate or bridge only incompatible ABI and privileged/system boundaries. A code cache or instruction translator must be justified by measured incompatibilities, not added as a CPU emulator.
+3. **Service compatibility:** implement narrow host-backed shims for only the services actually required by translated workloads. Do not recreate the whole Horizon kernel.
+4. **Graphics translation:** decode guest NVN command streams and Maxwell state, then translate resources, shaders, pipelines, barriers, fences, and presentation to Vulkan.
+5. **Memory translation:** map guest-visible buffer/resource ranges to host allocations and Vulkan memory with explicit lifetime, aliasing, synchronization, and accounting.
 
 ## Memory policy
 
-The initial ledger has two accounting classes: guest allocations (maximum 4 GiB) and runtime allocations (shared remaining capacity under a 5 GiB total ceiling). All reservations and releases are mutex-protected. Every future allocation path must reserve before allocating and release on every failure/free path. The ledger cannot account for allocations made outside the runtime, Vulkan driver-private memory, Android system memory, or other processes; it does not reserve physical RAM.
+The initial ledger has two accounting classes: guest allocations (maximum 4 GiB) and runtime allocations (shared remaining capacity under a 5 GiB total ceiling). Reservations and releases are mutex-protected. This is an application-level accounting policy, not a kernel-enforced physical RAM reservation. Vulkan driver-private allocations and Android system memory are not fully controlled by this ledger.
 
-## Module boundaries
+## Current implementation
 
-- `core/memory`: guest allocation accounting and later guest virtual address-space manager.
-- `core/cpu`: ARM64 instruction execution, ABI, exceptions, and context switching.
-- `hle/kernel`: handles, threads, synchronization, IPC, and lifecycle.
-- `hle/services`: service interfaces and filesystem/content services.
-- `gpu/nvn`: guest command buffers and NVN state.
-- `gpu/maxwell`: shader and GPU state translation.
-- `gpu/vulkan`: Android Vulkan device, resource mapping, pipelines, fences, and presentation.
-- `frontend/android`: Android lifecycle, input, file selection, diagnostics, and thermal telemetry.
+- Android/Kotlin shell and JNI bridge.
+- C++20 native library.
+- Memory ledger and basic host-backed guest buffer region manager with bounds/permission checks.
+- No CPU interpreter is included in the build.
+- No ARM64 translation backend, ABI bridge, NVN decoder, Maxwell shader translator, or Vulkan rendering backend is implemented yet.
 
-No module may claim compatibility until backed by tests and device evidence.
+## Engineering rules
 
-
-## Current implemented subset
-
-The guest memory layer currently maps page-aligned host-backed regions with read/write/execute permissions, rejects overlaps and out-of-range access, and charges/releases the guest memory ledger. It is a simple region manager, not yet a full Switch page-table, aliasing, shared-memory, or GPU-VA implementation.
-
-The ARM64 core currently executes a small interpreter subset: NOP, MOVZ, ADD/SUB immediate, unconditional B, RET, SVC trap, and BRK trap. SVC exposes its immediate in X8 for a future HLE dispatcher. This is not sufficient to boot Horizon or execute commercial games; full AArch64 coverage, precise exceptions, ABI behavior, SIMD/FP, atomics, and JIT/dynarec are future work.
-
-
-## Correctness fixes in the current pass
-
-- Guest memory manager now releases all still-mapped guest reservations on destruction; the ledger must outlive the manager.
-- ARM64 RET with register 31 reads XZR (zero), not SP.
-- ARM64 BL is no longer misdecoded as B; it remains unsupported until link-register (X30) writeback is implemented.
-- MOVZ to register 31 is treated as a discarded zero-register write.
-- Tests cover these branch/return cases.
+- Prefer native AArch64 execution for compatible code; do not build an instruction-by-instruction interpreter.
+- Keep guest ABI/system-service compatibility separate from CPU execution.
+- Translate graphics commands and shader semantics into Vulkan; do not attempt to emulate a complete Switch GPU device.
+- Every memory/resource mapping must have explicit ownership, lifetime, synchronization, and failure cleanup.
+- Do not claim game compatibility until validated on the target device with reproducible tests.
