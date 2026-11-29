@@ -10,7 +10,7 @@ int main() {
     assert(memory.map(0x10000, 4096, GuestPermission::Read | GuestPermission::Write | GuestPermission::Execute));
     assert(!memory.map(0x10000, 4096, GuestPermission::Read));
     const std::array<std::uint8_t, 4> data{1,2,3,4};
-    assert(memory.check_access(0x10020, data.size(), GuestPermission::Read) == false);\n    assert(memory.check_access(0x10020, data.size(), GuestPermission::Write));\n    assert(memory.write(0x10020, data.data(), data.size()));
+    assert(memory.check_access(0x10020, data.size(), GuestPermission::Read));\n    assert(memory.check_access(0x10020, data.size(), GuestPermission::Write));\n    assert(memory.write(0x10020, data.data(), data.size()));
     std::array<std::uint8_t, 4> copy{};
     assert(memory.read(0x10020, copy.data(), copy.size()));\n    assert(memory.check_access(0x10020, copy.size(), GuestPermission::Read));
     assert(copy == data);
