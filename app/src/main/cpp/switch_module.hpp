@@ -30,7 +30,17 @@ struct SwitchModuleInfo {
 };
 
 // Validates the fixed NSO0/NRO0 container headers and segment ranges.
-// Compressed NSO payloads are identified but not decompressed here.
+// NSO LZ4 block payloads can be decoded into bounded segment buffers.
+struct SwitchModuleImage {
+    SwitchModuleInfo info;
+    std::array<std::vector<std::uint8_t>, 3> segments;
+};
+
+// Parses and materializes each segment. Compressed NSO segments use the
+// bounded raw-LZ4 block decoder; uncompressed NSO and NRO segments are copied.
+SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
+                                     std::size_t size) noexcept;
+
 SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
                                        std::size_t size) noexcept;
 
