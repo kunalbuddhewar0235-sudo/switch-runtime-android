@@ -83,6 +83,23 @@ int main() {
     assert(mod_info.relocations[0].type == 1027);
     assert(mod_info.relocations[0].addend == 0x1234);
     assert(!mod_info.relocations[0].implicit_addend);
+    auto metadata_target_nso = mod0_nso;
+    put64(metadata_target_nso, 0x190, 0x2000); // Must not overwrite .dynamic.
+    auto metadata_target_image = switchruntime::load_switch_module(
+        metadata_target_nso.data(), metadata_target_nso.size(), mod_ledger);
+    assert(metadata_target_image.info.valid);
+    assert(!switchruntime::inspect_switch_module_dynamic(metadata_target_image).valid);
+    metadata_target_image.release_materialized_segments();
+
+    auto plt_nso = mod0_nso;
+    put64(plt_nso, 0x150, 23); // DT_JMPREL: PLT relocation table unsupported.
+    put64(plt_nso, 0x158, 0x2040);
+    auto plt_image = switchruntime::load_switch_module(
+        plt_nso.data(), plt_nso.size(), mod_ledger);
+    assert(plt_image.info.valid);
+    assert(!switchruntime::inspect_switch_module_dynamic(plt_image).valid);
+    plt_image.release_materialized_segments();
+
     auto relr_nso = mod0_nso;
     put64(relr_nso, 0x150, 36); // DT_RELR
     put64(relr_nso, 0x158, 0x2040);
