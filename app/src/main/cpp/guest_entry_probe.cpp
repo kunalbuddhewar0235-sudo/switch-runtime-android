@@ -69,9 +69,9 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
 #if !defined(__aarch64__)
     return GuestEntryProbeStatus::NotAarch64;
 #else
-    // Keep this diagnostic isolated: block asynchronous signals on the worker
-    // during the short guest-TP window. Synchronous faults are not recoverable
-    // here, which is why the stub is fixed, tiny, and fully mapped beforehand.
+    // Keep this diagnostic isolated on the dedicated worker. The cooperative
+    // runtime blocks asynchronous signals and routes synchronous faults
+    // through the alternate-stack host-return trampoline.
     try {
         MemoryLedger ledger(1U << 20U, 1U << 20U);
         GuestMemory memory(ledger);
@@ -158,6 +158,10 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
             const GuestSvcDispatcher no_services;
             const GuestRunResult yielded =
                 run_guest_cooperative(guest_context, no_services);
+            if (yielded.status == GuestRunStatus::SignalSetupFailed)
+                return GuestEntryProbeStatus::GuestSignalHandlerInstallFailed;
+            if (yielded.status == GuestRunStatus::SignalMaskFailed)
+                return GuestEntryProbeStatus::SignalMaskFailed;
             if (yielded.status != GuestRunStatus::Yielded ||
                 yielded.trap.kind != GuestTrapKind::Yield ||
                 guest_context.pc != code_address + (code_size - 4U))
@@ -258,6 +262,10 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
             return GuestEntryProbeStatus::GuestYieldTrapMismatch;
         const GuestRunResult service_yield =
             run_guest_cooperative(service_context, dispatcher);
+        if (service_yield.status == GuestRunStatus::SignalSetupFailed)
+            return GuestEntryProbeStatus::GuestSignalHandlerInstallFailed;
+        if (service_yield.status == GuestRunStatus::SignalMaskFailed)
+            return GuestEntryProbeStatus::SignalMaskFailed;
         if (service_yield.status != GuestRunStatus::Yielded ||
             service_yield.trap.kind != GuestTrapKind::Yield ||
             service_yield.trap_count != 2 || service_context.x[0] != 42)
@@ -299,6 +307,10 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         const std::uint64_t host_tp_before_fault = read_thread_pointer();
         const GuestRunResult fault_result =
             run_guest_cooperative(fault_context, dispatcher);
+        if (fault_result.status == GuestRunStatus::SignalSetupFailed)
+            return GuestEntryProbeStatus::GuestSignalHandlerInstallFailed;
+        if (fault_result.status == GuestRunStatus::SignalMaskFailed)
+            return GuestEntryProbeStatus::SignalMaskFailed;
         if (read_thread_pointer() != host_tp_before_fault)
             return GuestEntryProbeStatus::HostThreadPointerNotRestored;
         if (fault_result.status != GuestRunStatus::Faulted ||
