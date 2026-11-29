@@ -1,0 +1,59 @@
+#include "../app/src/main/cpp/switch_module.hpp"
+
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+static void put32(std::vector<std::uint8_t>& b, std::size_t o, std::uint32_t v) {
+    b[o] = static_cast<std::uint8_t>(v);
+    b[o + 1] = static_cast<std::uint8_t>(v >> 8);
+    b[o + 2] = static_cast<std::uint8_t>(v >> 16);
+    b[o + 3] = static_cast<std::uint8_t>(v >> 24);
+}
+
+int main() {
+    std::vector<std::uint8_t> nso(0x200, 0);
+    std::memcpy(nso.data(), "NSO0", 4);
+    put32(nso, 0x10, 0x100);
+    put32(nso, 0x14, 0x0000);
+    put32(nso, 0x18, 0x20);
+    put32(nso, 0x20, 0x120);
+    put32(nso, 0x24, 0x1000);
+    put32(nso, 0x28, 0x20);
+    put32(nso, 0x30, 0x140);
+    put32(nso, 0x34, 0x2000);
+    put32(nso, 0x38, 0x20);
+    put32(nso, 0x60, 0x20);
+    put32(nso, 0x64, 0x20);
+    put32(nso, 0x68, 0x20);
+    auto parsed = switchruntime::inspect_switch_module(nso.data(), nso.size());
+    assert(parsed.valid);
+    assert(parsed.format == switchruntime::SwitchModuleFormat::Nso);
+    assert(parsed.segments[2].memory_offset == 0x2000);
+
+    auto bad_nso = nso;
+    put32(bad_nso, 0x60, 0x1000);
+    assert(!switchruntime::inspect_switch_module(bad_nso.data(), bad_nso.size()).valid);
+
+    std::vector<std::uint8_t> nro(0x200, 0);
+    std::memcpy(nro.data() + 0x10, "NRO0", 4);
+    put32(nro, 0x14, static_cast<std::uint32_t>(nro.size()));
+    put32(nro, 0x20, 0x100);
+    put32(nro, 0x24, 0x20);
+    put32(nro, 0x28, 0x120);
+    put32(nro, 0x2C, 0x20);
+    put32(nro, 0x30, 0x140);
+    put32(nro, 0x34, 0x20);
+    auto nro_parsed = switchruntime::inspect_switch_module(nro.data(), nro.size());
+    assert(nro_parsed.valid);
+    assert(nro_parsed.format == switchruntime::SwitchModuleFormat::Nro);
+    assert(nro_parsed.segments[1].file_offset == 0x120);
+
+    auto truncated = nro;
+    put32(truncated, 0x14, 0x1000);
+    assert(!switchruntime::inspect_switch_module(truncated.data(), truncated.size()).valid);
+    assert(!switchruntime::inspect_switch_module(nullptr, 0).valid);
+    return 0;
+}
