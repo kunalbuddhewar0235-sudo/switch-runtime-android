@@ -24,7 +24,7 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 - Android/Kotlin application shell and JNI bridge.
 - C++20 native library.
 - 5 GiB application accounting ceiling with 4 GiB guest sub-budget; this is not a kernel RAM reservation.
-- Anonymous mmap-backed guest region manager with bounds checks, logical per-page permissions, and kernel-enforced mprotect transitions. The backing mappings are not yet placed at guest virtual addresses, so they are not directly executable as guest PC-relative code.
+- Anonymous mmap-backed guest region manager with bounds checks, logical per-page permissions, and kernel-enforced mprotect transitions. Mappings now reserve the exact requested guest virtual address with collision-safe MAP_FIXED_NOREPLACE; occupied addresses fail rather than replacing Android mappings. This preserves guest PC-relative and pointer semantics when reservations succeed. Android process-map collisions and device-specific availability still require on-device validation.
 - Host ABI diagnostics (architecture, pointer width, page size).
 - Bounded ELF64/AArch64 image validation: header and program-header bounds, load-segment ranges, alignment, entry-point checks, and writable-executable segment rejection.
 - Guest PT_LOAD segment mapping into the guest memory manager, with one bulk copy per file-backed segment, zero-filled BSS, merged page mappings for shared PT_LOAD pages, temporary non-executable write access during initialization, unioned per-page permissions with W^X enforcement, and rollback on failure.
