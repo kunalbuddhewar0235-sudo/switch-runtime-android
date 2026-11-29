@@ -85,6 +85,7 @@ bool GuestSignalGuard::install() noexcept {
     if (alternate_stack_ == MAP_FAILED) {
         alternate_stack_ = nullptr;
         g_guest_signal_guard_active.clear(std::memory_order_release);
+        claimed_ = false;
         return false;
     }
 
@@ -92,6 +93,7 @@ bool GuestSignalGuard::install() noexcept {
         ::munmap(alternate_stack_, kAlternateStackSize);
         alternate_stack_ = nullptr;
         g_guest_signal_guard_active.clear(std::memory_order_release);
+        claimed_ = false;
         return false;
     }
 
@@ -103,6 +105,7 @@ bool GuestSignalGuard::install() noexcept {
         ::munmap(alternate_stack_, kAlternateStackSize);
         alternate_stack_ = nullptr;
         g_guest_signal_guard_active.clear(std::memory_order_release);
+        claimed_ = false;
         return false;
     }
     stack_installed_ = true;
