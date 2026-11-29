@@ -31,7 +31,7 @@ public:
     std::size_t region_count() const;
 
 private:
-    struct Region { std::size_t size; std::vector<GuestPermission> page_permissions; std::vector<std::uint8_t> bytes; };
+    struct Region { std::size_t size; std::vector<GuestPermission> page_permissions; void* bytes; };
     MemoryLedger& ledger_;
     mutable std::mutex mutex_;
     std::map<std::uint64_t, Region> regions_;
