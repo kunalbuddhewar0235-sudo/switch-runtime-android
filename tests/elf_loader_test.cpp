@@ -49,5 +49,17 @@ int main() {
     assert(small_memory.region_count() == 0);
     assert(small_ledger.snapshot().guest_used_bytes == 0);
 
+    // Overlapping page ranges are rejected during preflight, before mapping.
+    auto overlapping = image;
+    overlapping.has_tls_segment = false;
+    overlapping.load_segments.push_back({0x800, 4096, 0, 16, 4096, 5});
+    switchruntime::MemoryLedger overlap_ledger(16384, 8192);
+    switchruntime::GuestMemory overlap_memory(overlap_ledger);
+    const auto overlap_result = switchruntime::load_elf_segments(
+        bytes.data(), bytes.size(), overlapping, overlap_memory);
+    assert(!overlap_result.loaded);
+    assert(overlap_memory.region_count() == 0);
+    assert(overlap_ledger.snapshot().guest_used_bytes == 0);
+
     return 0;
 }
