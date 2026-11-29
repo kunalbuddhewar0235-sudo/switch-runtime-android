@@ -27,7 +27,7 @@ bool range_valid(std::uint64_t offset, std::uint64_t length,
 bool ranges_overlap(std::uint64_t a, std::uint64_t as,
                     std::uint64_t b, std::uint64_t bs) noexcept {
     if (as == 0 || bs == 0) return false;
-    return a < b + bs && b < a + as;
+    return a <= b ? (b - a) < as : (a - b) < bs;
 }
 
 
@@ -85,7 +85,7 @@ bool decompress_lz4_block(const std::uint8_t* src, std::size_t src_size,
     return di == dst_size;
 }
 
-SwitchModuleInfo fail(SwitchModuleInfo result, const char* reason) noexcept {
+SwitchModuleInfo fail(SwitchModuleInfo result, const char* reason) {
     result.valid = false;
     result.error = reason;
     return result;
@@ -93,7 +93,7 @@ SwitchModuleInfo fail(SwitchModuleInfo result, const char* reason) noexcept {
 } // namespace
 
 SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
-                                       std::size_t size) noexcept {
+                                       std::size_t size) {
     SwitchModuleInfo result;
     if (bytes == nullptr || size < 4) return fail(result, "Module header is truncated");
 
@@ -131,8 +131,8 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
         std::memcpy(result.build_id.data(), h + 0x40, result.build_id.size());
         result.bss_size = read_u32(h + 0x3C);
         // NSO flags bit 0..2 indicate compressed text/ro/data segments.
-        if ((result.flags & ~0x7FU) != 0)
-            return fail(result, "NSO contains unsupported header flags");
+        if ((result.flags & 0xB8U) != 0)
+            return fail(result, "NSO hash verification or ZBIC compression flags are unsupported");
     } else {
         result.version = read_u32(h + 4);
         result.declared_file_size = read_u32(h + 8);
@@ -246,7 +246,7 @@ void SwitchModuleImage::release_materialized_segments() noexcept {
 
 SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
                                      std::size_t size,
-                                     MemoryLedger& ledger) noexcept {
+                                     MemoryLedger& ledger) {
     SwitchModuleImage image;
     image.info = inspect_switch_module(bytes, size);
     if (!image.info.valid) return image;
@@ -295,7 +295,7 @@ SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
 
 
 SwitchModuleDynamicInfo inspect_switch_module_dynamic(
-    const SwitchModuleImage& image) noexcept {
+    const SwitchModuleImage& image) {
     SwitchModuleDynamicInfo out;
     if (!image.info.valid || image.segments[0].size() < 8) {
         out.error = "Module text is unavailable or truncated";
@@ -369,20 +369,36 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         return out;
     }
     bool terminated = false;
+    bool have_rela = false, have_relasz = false, have_relaent = false;
+    bool have_relr = false, have_relrsz = false, have_relrent = false;
+    std::uint64_t rela_entry_size = 0, relr_entry_size = 0;
     const std::size_t entries = std::min<std::size_t>(available / 16, 65536);
     for (std::size_t i = 0; i < entries; ++i) {
         const auto* entry = dynamic + i * 16;
-        const auto tag = static_cast<std::int64_t>(
-            static_cast<std::uint64_t>(read_u32(entry)) |
-            (static_cast<std::uint64_t>(read_u32(entry + 4)) << 32));
-        const auto value = static_cast<std::uint64_t>(read_u32(entry + 8)) |
-                           (static_cast<std::uint64_t>(read_u32(entry + 12)) << 32);
+        std::int64_t tag = 0;
+        std::uint64_t value = 0;
+        std::memcpy(&tag, entry, sizeof(tag));
+        std::memcpy(&value, entry + 8, sizeof(value));
         if (tag == 0) { terminated = true; break; }
         switch (tag) {
-            case 7: out.rela_address = value; break;       // DT_RELA
-            case 8: out.rela_size = value; break;          // DT_RELASZ
-            case 35: out.relr_size = value; break;         // DT_RELRSZ
-            case 36: out.relr_address = value; break;      // DT_RELR
+            case 7:
+                if (have_rela) { out.error = "Duplicate DT_RELA entry"; return out; }
+                have_rela = true; out.rela_address = value; break;
+            case 8:
+                if (have_relasz) { out.error = "Duplicate DT_RELASZ entry"; return out; }
+                have_relasz = true; out.rela_size = value; break;
+            case 9:
+                if (have_relaent) { out.error = "Duplicate DT_RELAENT entry"; return out; }
+                have_relaent = true; rela_entry_size = value; break;
+            case 35:
+                if (have_relrsz) { out.error = "Duplicate DT_RELRSZ entry"; return out; }
+                have_relrsz = true; out.relr_size = value; break;
+            case 36:
+                if (have_relr) { out.error = "Duplicate DT_RELR entry"; return out; }
+                have_relr = true; out.relr_address = value; break;
+            case 37:
+                if (have_relrent) { out.error = "Duplicate DT_RELRENT entry"; return out; }
+                have_relrent = true; relr_entry_size = value; break;
             default: break;
         }
     }
@@ -390,10 +406,19 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         out.error = "MOD0 dynamic table has no bounded DT_NULL terminator";
         return out;
     }
-    if ((out.rela_address == 0) != (out.rela_size == 0) ||
-        (out.relr_address == 0) != (out.relr_size == 0) ||
-        (out.rela_size % 24) != 0 || (out.relr_size % 8) != 0) {
-        out.error = "Dynamic relocation table metadata is inconsistent";
+    if (have_rela != have_relasz || have_relr != have_relrsz ||
+        (have_rela && (out.rela_address == 0 || out.rela_size == 0 ||
+                       !have_relaent || rela_entry_size != 24 ||
+                       out.rela_size % rela_entry_size != 0)) ||
+        (have_relr && (out.relr_address == 0 || out.relr_size == 0 ||
+                       !have_relrent || relr_entry_size != 8 ||
+                       out.relr_size % relr_entry_size != 0))) {
+        out.error = "Dynamic relocation table metadata or entry sizes are inconsistent";
+        return out;
+    }
+    if (out.rela_size > std::numeric_limits<std::size_t>::max() ||
+        out.relr_size > std::numeric_limits<std::size_t>::max()) {
+        out.error = "Dynamic relocation table exceeds host address space";
         return out;
     }
     const std::uint8_t* table = nullptr;
