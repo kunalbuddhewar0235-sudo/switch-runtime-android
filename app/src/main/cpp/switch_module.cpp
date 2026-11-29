@@ -19,6 +19,11 @@ std::uint32_t read_u32(const std::uint8_t* p) noexcept {
            (static_cast<std::uint32_t>(p[3]) << 24);
 }
 
+std::uint64_t read_u64(const std::uint8_t* p) noexcept {
+    return static_cast<std::uint64_t>(read_u32(p)) |
+           (static_cast<std::uint64_t>(read_u32(p + 4)) << 32);
+}
+
 bool range_valid(std::uint64_t offset, std::uint64_t length,
                  std::uint64_t limit) noexcept {
     return offset <= limit && length <= limit - offset;
@@ -375,10 +380,13 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         out.error = "MOD0 relative offset overflows image address";
         return out;
     }
+    const auto& data_segment = image.info.segments[2];
+    const std::uint64_t data_end = data_segment.memory_offset + data_segment.memory_size;
+    const std::uint64_t bss_limit = data_end + image.info.bss_size;
     if (out.bss_end < out.bss_start || out.eh_frame_end < out.eh_frame_start ||
-        out.bss_start < text.memory_offset ||
-        out.bss_end > image.info.segments[2].memory_offset +
-                      image.info.segments[2].memory_size + image.info.bss_size) {
+        (image.info.bss_size == 0 && out.bss_start != out.bss_end) ||
+        (image.info.bss_size != 0 && out.bss_start < data_end) ||
+        out.bss_end > bss_limit) {
         out.error = "MOD0 BSS or exception range is inconsistent";
         return out;
     }
@@ -458,19 +466,109 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         out.error = "Dynamic relocation table exceeds host address space";
         return out;
     }
-    const std::uint8_t* table = nullptr;
-    std::size_t table_available = 0;
+    constexpr std::uint32_t kAarch64None = 0;
+    constexpr std::uint32_t kAarch64Relative = 1027;
+    constexpr std::size_t kMaxRelocations = 1U << 20;
+    const auto writable_target = [&data_segment, &out](std::uint64_t target) noexcept {
+        if ((target & 7U) != 0 || target > std::numeric_limits<std::uint64_t>::max() - 8)
+            return false;
+        const auto end = target + 8;
+        const bool in_data = target >= data_segment.memory_offset &&
+            end <= data_segment.memory_offset + data_segment.memory_size;
+        const bool in_bss = target >= out.bss_start && end <= out.bss_end &&
+            out.bss_end > out.bss_start;
+        return in_data || in_bss;
+    };
+    const std::uint64_t rela_count = out.rela_size / 24;
+    const std::uint64_t relr_words = out.relr_size / 8;
+    if (rela_count > kMaxRelocations || relr_words > kMaxRelocations ||
+        rela_count + relr_words > kMaxRelocations) {
+        out.error = "Switch relocation count exceeds safety limit";
+        return out;
+    }
+    try {
+        out.relocations.reserve(static_cast<std::size_t>(rela_count + relr_words));
+    } catch (const std::bad_alloc&) {
+        out.error = "Insufficient memory for relocation metadata";
+        return out;
+    }
+    const std::uint8_t* rela_table = nullptr;
+    std::size_t rela_available = 0;
     if (out.rela_size != 0 &&
         !locate(out.rela_address, static_cast<std::size_t>(out.rela_size),
-                table, table_available)) {
+                rela_table, rela_available)) {
         out.error = "DT_RELA table exceeds loaded segments";
         return out;
     }
+    for (std::size_t i = 0; i < static_cast<std::size_t>(rela_count); ++i) {
+        const auto* entry = rela_table + i * 24;
+        const std::uint64_t target = read_u64(entry);
+        const std::uint64_t info = read_u64(entry + 8);
+        const std::uint32_t type = static_cast<std::uint32_t>(info);
+        const std::uint32_t symbol = static_cast<std::uint32_t>(info >> 32);
+        if (type == kAarch64None) continue;
+        if (type != kAarch64Relative || symbol != 0 || !writable_target(target)) {
+            out.error = "Unsupported or unsafe AArch64 RELA relocation";
+            return out;
+        }
+        std::int64_t addend = 0;
+        std::memcpy(&addend, entry + 16, sizeof(addend));
+        out.relocations.push_back({target, addend, type, false});
+    }
+
+    const std::uint8_t* relr_table = nullptr;
+    std::size_t relr_available = 0;
     if (out.relr_size != 0 &&
         !locate(out.relr_address, static_cast<std::size_t>(out.relr_size),
-                table, table_available)) {
+                relr_table, relr_available)) {
         out.error = "DT_RELR table exceeds loaded segments";
         return out;
+    }
+    std::uint64_t where = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(relr_words); ++i) {
+        const std::uint64_t word = read_u64(relr_table + i * 8);
+        if ((word & 1U) == 0) {
+            if (!writable_target(word) || word > std::numeric_limits<std::uint64_t>::max() - 8) {
+                out.error = "Unsafe direct DT_RELR relocation address";
+                return out;
+            }
+            out.relocations.push_back({word, 0, kAarch64Relative, true});
+            where = word + 8;
+        } else {
+            if (where == 0) {
+                out.error = "DT_RELR bitmap appears before a base address";
+                return out;
+            }
+            for (unsigned bit = 1; bit < 64; ++bit) {
+                if ((word & (std::uint64_t{1} << bit)) == 0) continue;
+                const std::uint64_t delta = static_cast<std::uint64_t>(bit - 1) * 8;
+                if (where > std::numeric_limits<std::uint64_t>::max() - delta) {
+                    out.error = "DT_RELR bitmap address overflows";
+                    return out;
+                }
+                const auto target = where + delta;
+                if (!writable_target(target)) {
+                    out.error = "DT_RELR bitmap targets non-writable module memory";
+                    return out;
+                }
+                out.relocations.push_back({target, 0, kAarch64Relative, true});
+            }
+            constexpr std::uint64_t kRelrBitmapSpan = 63U * 8U;
+            if (where > std::numeric_limits<std::uint64_t>::max() - kRelrBitmapSpan) {
+                out.error = "DT_RELR bitmap cursor overflows";
+                return out;
+            }
+            where += kRelrBitmapSpan;
+        }
+    }
+    std::sort(out.relocations.begin(), out.relocations.end(),
+              [](const auto& a, const auto& b) { return a.target < b.target; });
+    for (std::size_t i = 1; i < out.relocations.size(); ++i) {
+        if (out.relocations[i - 1].target == out.relocations[i].target) {
+            out.error = "Duplicate Switch relocation target";
+            out.relocations.clear();
+            return out;
+        }
     }
     out.valid = true;
     return out;
