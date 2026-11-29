@@ -24,13 +24,14 @@ add_library(switchruntime SHARED
     switch_module.cpp
 )
 
-# AArch64-only diagnostics: host ABI, guest-TP signal roundtrip, and a
-# controlled one-shot guest function call. The general execution gate stays off.
+# AArch64-only diagnostics: host ABI, guest-TP signal roundtrip, controlled
+# guest function entry, and GPR/SIMD context capture. General execution stays off.
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     target_sources(switchruntime PRIVATE
         aarch64_boundary.S
         aarch64_signal_boundary.S
         aarch64_guest_entry.S
+        aarch64_guest_context.S
     )
 endif()
 target_compile_features(switchruntime PRIVATE cxx_std_20)
