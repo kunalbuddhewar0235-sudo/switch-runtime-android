@@ -59,25 +59,30 @@ int main() {
     lz4_nso[0x102] = 'E';
     lz4_nso[0x103] = 'S';
     lz4_nso[0x104] = 'T';
-    auto loaded_nso = switchruntime::load_switch_module(lz4_nso.data(), lz4_nso.size());
+    switchruntime::MemoryLedger ledger(16 * 4096, 16 * 4096);
+    auto loaded_nso = switchruntime::load_switch_module(lz4_nso.data(), lz4_nso.size(), ledger);
     assert(loaded_nso.info.valid);
     assert(loaded_nso.segments[0].size() == 4);
     assert(std::memcmp(loaded_nso.segments[0].data(), "TEST", 4) == 0);
 
     {
-        switchruntime::MemoryLedger ledger(16 * 4096, 16 * 4096);
         switchruntime::GuestMemory guest_memory(ledger);
         switchruntime::SwitchModuleMapping mapping;
         assert(switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
         assert(mapping.active());
         assert(mapping.segment_address(0) == 0);
         assert(ledger.snapshot().guest_used_bytes == 3 * 4096);
+        assert(loaded_nso.staging_bytes() == 68);
+        assert(ledger.snapshot().total_used_bytes == 3 * 4096 + 68);
         std::array<std::uint8_t, 4> text_bytes{};
         assert(guest_memory.read(0, text_bytes.data(), text_bytes.size()));
         assert(std::memcmp(text_bytes.data(), "TEST", 4) == 0);
         assert(!guest_memory.write(0, "FAIL", 4)); // RX text is not writable.
         assert(guest_memory.write(0x2000, "DATA", 4));
         assert(!switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
+        loaded_nso.release_materialized_segments();
+        assert(loaded_nso.staging_bytes() == 0);
+        assert(ledger.snapshot().total_used_bytes == 3 * 4096);
     }
 
     auto malformed_lz4 = lz4_nso;
@@ -85,7 +90,7 @@ int main() {
     malformed_lz4[0x101] = 0x00;
     malformed_lz4[0x102] = 0x00; // Invalid zero/backward offset.
     auto rejected_lz4 = switchruntime::load_switch_module(
-        malformed_lz4.data(), malformed_lz4.size());
+        malformed_lz4.data(), malformed_lz4.size(), ledger);
     assert(!rejected_lz4.info.valid);
     assert(rejected_lz4.segments[0].empty());
 
