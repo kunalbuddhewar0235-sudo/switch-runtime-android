@@ -9,8 +9,9 @@
 
 namespace switchruntime {
 
-// Contract for a future AArch64 assembly boundary. This descriptor is data
-// only: it does not save host registers, change TPIDR_EL0, or branch to guest.
+// Preflight descriptor for general guest module entry. The separate
+// cooperative AArch64 diagnostic boundary does not make this general gate
+// transfer control or expose arbitrary guest execution.
 struct GuestHostBoundary final {
     std::uint64_t host_stack_pointer = 0;
     std::uint64_t host_frame_pointer = 0;
