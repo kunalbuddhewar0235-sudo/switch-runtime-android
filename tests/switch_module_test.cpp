@@ -172,7 +172,7 @@ int main() {
     assert(relr_info.relocations[1].target == 0x2068);
     assert(relr_info.relocations[2].target == 0x2078);
     assert(relr_info.relocations[0].implicit_addend);
-    put64(relr_nso, 0x1B0, 0x100); // Existing implicit addend at target 0x2060.
+    put64(relr_nso, 0x1E0, 0x100); // Existing implicit addend at target 0x2060.
     auto relr_image_with_addend = switchruntime::load_switch_module(
         relr_nso.data(), relr_nso.size(), mod_ledger);
     assert(relr_image_with_addend.info.valid);
