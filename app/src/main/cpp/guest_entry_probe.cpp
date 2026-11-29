@@ -148,54 +148,66 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         auto& guest_context = thread.context_for_runtime();
         guest_context.fpcr = 0;
         guest_context.fpsr = 0;
-        const std::uint64_t host_tp_before = read_thread_pointer();
-        std::uint32_t host_fpcr_before = 0;
-        std::uint32_t host_fpsr_before = 0;
-        asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_before));
-        asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_before));
-        const std::uint64_t result =
-            switchruntime_aarch64_guest_context_call(&guest_context);
-        const std::uint64_t host_tp_after = read_thread_pointer();
-        std::uint32_t host_fpcr_after = 0;
-        std::uint32_t host_fpsr_after = 0;
-        asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_after));
-        asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_after));
 
+        const auto run_one_roundtrip = [&]() noexcept -> GuestEntryProbeStatus {
+            const std::uint64_t host_tp_before = read_thread_pointer();
+            std::uint32_t host_fpcr_before = 0;
+            std::uint32_t host_fpsr_before = 0;
+            asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_before));
+            asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_before));
+
+            const std::uint64_t result =
+                switchruntime_aarch64_guest_context_call(&guest_context);
+
+            const std::uint64_t host_tp_after = read_thread_pointer();
+            std::uint32_t host_fpcr_after = 0;
+            std::uint32_t host_fpsr_after = 0;
+            asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_after));
+            asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_after));
+
+            if (host_tp_before == 0) return GuestEntryProbeStatus::HostThreadPointerZero;
+            if (host_tp_before != host_tp_after)
+                return GuestEntryProbeStatus::HostThreadPointerNotRestored;
+            if (host_fpcr_before != host_fpcr_after ||
+                host_fpsr_before != host_fpsr_after)
+                return GuestEntryProbeStatus::HostFpStateNotRestored;
+            if (result != 42) return GuestEntryProbeStatus::GuestReturnValueMismatch;
+            if (guest_context.x[0] != 42)
+                return GuestEntryProbeStatus::ContextReturnRegisterMismatch;
+            if (guest_context.x[1] != guest_context.guest_tp)
+                return GuestEntryProbeStatus::GuestThreadPointerReadbackMismatch;
+            if (guest_context.sp != thread.context().stack_base + thread.context().stack_size)
+                return GuestEntryProbeStatus::GuestStackPointerMismatch;
+            for (std::size_t reg = 2; reg <= 17; ++reg) {
+                if (guest_context.x[reg] != 0x100U + reg)
+                    return GuestEntryProbeStatus::GuestGeneralRegisterMismatch;
+            }
+            for (std::size_t reg = 19; reg <= 29; ++reg) {
+                if (guest_context.x[reg] != 0x100U + reg)
+                    return GuestEntryProbeStatus::GuestGeneralRegisterMismatch;
+            }
+            for (std::size_t reg = 0; reg < guest_context.v.size(); ++reg) {
+                const auto* bytes = reinterpret_cast<const std::uint8_t*>(
+                    guest_context.v[reg].data());
+                for (std::size_t lane = 0; lane < 16; ++lane) {
+                    if (bytes[lane] != static_cast<std::uint8_t>(0x10U + reg))
+                        return GuestEntryProbeStatus::GuestSimdRegisterMismatch;
+                }
+            }
+            if (guest_context.fpcr != 0x00C00000U || guest_context.fpsr != 1U)
+                return GuestEntryProbeStatus::GuestFpStateMismatch;
+            return GuestEntryProbeStatus::Pass;
+        };
+
+        GuestEntryProbeStatus roundtrip_status = GuestEntryProbeStatus::Pass;
+        for (unsigned iteration = 0; iteration < 3; ++iteration) {
+            roundtrip_status = run_one_roundtrip();
+            if (roundtrip_status != GuestEntryProbeStatus::Pass) break;
+        }
         const int restore_result =
             ::pthread_sigmask(SIG_SETMASK, &previous_mask, nullptr);
         if (restore_result != 0) return GuestEntryProbeStatus::SignalMaskRestoreFailed;
-        if (host_tp_before == 0) return GuestEntryProbeStatus::HostThreadPointerZero;
-        if (host_tp_before != host_tp_after)
-            return GuestEntryProbeStatus::HostThreadPointerNotRestored;
-        if (host_fpcr_before != host_fpcr_after ||
-            host_fpsr_before != host_fpsr_after)
-            return GuestEntryProbeStatus::HostFpStateNotRestored;
-        if (result != 42) return GuestEntryProbeStatus::GuestReturnValueMismatch;
-        if (guest_context.x[0] != 42)
-            return GuestEntryProbeStatus::ContextReturnRegisterMismatch;
-        if (guest_context.x[1] != guest_context.guest_tp)
-            return GuestEntryProbeStatus::GuestThreadPointerReadbackMismatch;
-        if (guest_context.sp != thread.context().stack_base + thread.context().stack_size)
-            return GuestEntryProbeStatus::GuestStackPointerMismatch;
-        for (std::size_t reg = 2; reg <= 17; ++reg) {
-            if (guest_context.x[reg] != 0x100U + reg)
-                return GuestEntryProbeStatus::GuestGeneralRegisterMismatch;
-        }
-        for (std::size_t reg = 19; reg <= 29; ++reg) {
-            if (guest_context.x[reg] != 0x100U + reg)
-                return GuestEntryProbeStatus::GuestGeneralRegisterMismatch;
-        }
-        for (std::size_t reg = 0; reg < guest_context.v.size(); ++reg) {
-            const auto* bytes = reinterpret_cast<const std::uint8_t*>(
-                guest_context.v[reg].data());
-            for (std::size_t lane = 0; lane < 16; ++lane) {
-                if (bytes[lane] != static_cast<std::uint8_t>(0x10U + reg))
-                    return GuestEntryProbeStatus::GuestSimdRegisterMismatch;
-            }
-        }
-        if (guest_context.fpcr != 0x00C00000U || guest_context.fpsr != 1U)
-            return GuestEntryProbeStatus::GuestFpStateMismatch;
-        return GuestEntryProbeStatus::Pass;
+        return roundtrip_status;
     } catch (...) {
         return GuestEntryProbeStatus::Exception;
     }
