@@ -77,6 +77,40 @@ std::string query_vulkan_capabilities() {
             << "\n  Graphics queue: " << (graphics_queue ? "yes" : "no")
             << "\n  Compute queue: " << (compute_queue ? "yes" : "no")
             << "\n  Max 2D image: " << properties.limits.maxImageDimension2D;
+
+        if (graphics_queue) {
+            std::uint32_t graphics_family = 0;
+            while (graphics_family < queue_count &&
+                   (queues[graphics_family].queueCount == 0 ||
+                    (queues[graphics_family].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0)) {
+                ++graphics_family;
+            }
+            const float priority = 1.0F;
+            VkDeviceQueueCreateInfo queue_info{};
+            queue_info.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+            queue_info.queueFamilyIndex = graphics_family;
+            queue_info.queueCount = 1;
+            queue_info.pQueuePriorities = &priority;
+
+            VkPhysicalDeviceFeatures features{};
+            VkDeviceCreateInfo device_info{};
+            device_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+            device_info.queueCreateInfoCount = 1;
+            device_info.pQueueCreateInfos = &queue_info;
+            device_info.pEnabledFeatures = &features;
+
+            VkDevice logical_device = VK_NULL_HANDLE;
+            const VkResult device_result = vkCreateDevice(devices[i], &device_info, nullptr, &logical_device);
+            if (device_result == VK_SUCCESS) {
+                VkQueue graphics = VK_NULL_HANDLE;
+                vkGetDeviceQueue(logical_device, graphics_family, 0, &graphics);
+                out << "\n  Logical device: created"
+                    << "\n  Graphics queue handle: " << (graphics != VK_NULL_HANDLE ? "available" : "missing");
+                vkDestroyDevice(logical_device, nullptr);
+            } else {
+                out << "\n  Logical device: creation failed (" << static_cast<int>(device_result) << ")";
+            }
+        }
     }
     vkDestroyInstance(instance, nullptr);
     return out.str();
