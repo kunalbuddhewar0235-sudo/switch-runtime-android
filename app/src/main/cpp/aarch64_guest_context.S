@@ -304,4 +304,17 @@ switchruntime_guest_register_pattern_start:
 switchruntime_guest_register_pattern_end:
 .size switchruntime_guest_register_pattern_start, .-switchruntime_guest_register_pattern_start
 
+// Deliberate synchronous data-abort stub used only to verify host recovery.
+.p2align 2
+.global switchruntime_guest_fault_pattern_start
+.global switchruntime_guest_fault_pattern_end
+.type switchruntime_guest_fault_pattern_start, %function
+switchruntime_guest_fault_pattern_start:
+    bti     c
+    mov     x9, #0
+    ldr     x0, [x9]
+    ret
+switchruntime_guest_fault_pattern_end:
+.size switchruntime_guest_fault_pattern_start, .-switchruntime_guest_fault_pattern_start
+
 .section .note.GNU-stack,"",%progbits
