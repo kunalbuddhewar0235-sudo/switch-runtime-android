@@ -21,8 +21,9 @@ struct GuestEntryCheck {
 };
 
 // Safety gate only: validates guest state and instruction-page permissions.
-// GuestMemory is currently vector-backed, not an executable OS mapping, so
-// this deliberately never transfers control to the guest entry point.
+// GuestMemory now uses mmap-backed regions, but a complete native context
+// switch, ABI/TLS setup, and exception boundary are not implemented. This
+// gate therefore deliberately never transfers control to the guest entry.
 class GuestExecutionGate final {
 public:
     static GuestEntryCheck inspect(const GuestThread& thread,
