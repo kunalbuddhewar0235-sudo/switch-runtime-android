@@ -20,6 +20,11 @@ constexpr std::size_t kHostFrameContextOffset = 192;
 constexpr std::uint16_t kGuestYieldImmediate = 0x7fff;
 constexpr std::uint16_t kGuestServiceImmediateBit = 0x8000;
 std::atomic_flag g_guest_signal_guard_active = ATOMIC_FLAG_INIT;
+struct sigaction g_previous_process_actions[5]{};
+
+extern "C" {
+alignas(8) volatile std::uint64_t switchruntime_guest_active_frame = 0;
+}
 
 extern "C" void switchruntime_aarch64_guest_signal_handler(
     int, siginfo_t*, void*) noexcept;
@@ -126,6 +131,7 @@ bool GuestSignalGuard::install() noexcept {
             restore();
             return false;
         }
+        g_previous_process_actions[i] = old_actions_[i];
         ++actions_installed_;
     }
 
@@ -142,6 +148,8 @@ void GuestSignalGuard::restore() noexcept {
         }
     }
     actions_installed_ = 0;
+    for (auto& previous : g_previous_process_actions) previous = {};
+    switchruntime_guest_active_frame = 0;
     if (stack_installed_ && ::sigaltstack(&old_stack_, nullptr) == 0)
         stack_installed_ = false;
     // Never unmap a stack that the kernel may still use after a failed restore.
@@ -158,6 +166,27 @@ void GuestSignalGuard::restore() noexcept {
 }
 
 #if defined(__aarch64__)
+extern "C" __attribute__((noinline))
+void switchruntime_guest_signal_passthrough(int signal_number,
+                                            siginfo_t* info,
+                                            void* raw_context) noexcept {
+    constexpr int signals[5] = {SIGTRAP, SIGSEGV, SIGBUS, SIGILL, SIGFPE};
+    for (std::size_t i = 0; i < 5; ++i) {
+        if (signals[i] != signal_number) continue;
+        const struct sigaction& previous = g_previous_process_actions[i];
+        if (previous.sa_handler == SIG_IGN) return;
+        if (previous.sa_handler == SIG_DFL || previous.sa_handler == nullptr)
+            ::_exit(128 + signal_number);
+        if ((previous.sa_flags & SA_SIGINFO) != 0) {
+            previous.sa_sigaction(signal_number, info, raw_context);
+        } else {
+            previous.sa_handler(signal_number);
+        }
+        return;
+    }
+    ::_exit(128 + signal_number);
+}
+
 extern "C" __attribute__((noinline))
 void switchruntime_guest_signal_dispatch(int signal_number,
                                          siginfo_t* info,
