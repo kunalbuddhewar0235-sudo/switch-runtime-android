@@ -56,13 +56,14 @@ AArch64 SVC executes a Linux syscall on Android; it does not automatically retur
 
 1. Fix and test TLS image placement using PT_TLS.p_align, including empty PT_TLS. Implemented and covered by native tests.
 2. Define the host AAPCS64 callee-saved snapshot layout with C++ compile-time offset/size checks. Implemented in `aarch64_host_boundary.hpp` and compiled by CI.
-3. Add an AArch64-only assembly host boundary probe that snapshots x19-x29, x30, SP and d8-d15, calls a `noexcept` callback on the unchanged host stack, then restores the caller state. Implemented in `aarch64_boundary.S` and included only for `arm64-v8a` Android builds. This is an ABI smoke boundary, not a guest context switch; on-device execution of the probe remains pending.
+3. Add an AArch64-only assembly host boundary probe that snapshots x19-x29, x30, SP and d8-d15, calls a `noexcept` callback on the unchanged host stack, then restores the caller state. Implemented in `aarch64_boundary.S` and included only for `arm64-v8a` Android builds. This is an ABI smoke boundary, not a guest context switch; the target-device probe has passed, including exact guest-VA RX execution returning 42.
 4. Add per-thread guest TLS allocation and guest-address TCB/DTV mapping, reject missing TLS and cross-GuestMemory stack/TLS ownership, and test empty PT_TLS. Implemented in `GuestTlsAllocator`, `GuestTlsMapping`, and `GuestThread` validation.
-5. Add a dedicated host worker pthread with serialized task queue, drain-on-stop, and join lifecycle. Implemented as a host-only worker; guest TP snapshot and guest entry remain pending.
-6. Prototype signal trampoline on Android: synchronous SIGSEGV/SIGBUS and asynchronous signal delivery while guest TP is active. Do not proceed if host TLS cannot be restored reliably.
-7. Add TLS-aware guest entry/return with register preservation and tests for guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
-8. Add guest SVC/service interception and safe fault-to-runtime exit handling.
-9. Enable guest entry only for modules whose ABI, relocations, TLS, syscall and signal requirements are supported.
+5. Add a dedicated host worker pthread with serialized task queue, drain-on-stop, and join lifecycle. Implemented as a host-only worker.
+6. Capture the worker host TPIDR_EL0 while it remains in ordinary Bionic execution; verify nonzero on target AArch64 and retain it without writing the register. Implemented as a diagnostic snapshot only; no TP switching or restoration is enabled.
+7. Prototype signal trampoline on Android: synchronous SIGSEGV/SIGBUS and asynchronous signal delivery while guest TP is active. Do not proceed if host TLS cannot be restored reliably.
+8. Add TLS-aware guest entry/return with register preservation and tests for guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
+9. Add guest SVC/service interception and safe fault-to-runtime exit handling.
+10. Enable guest entry only for modules whose ABI, relocations, TLS, syscall and signal requirements are supported.
 
 ## Non-goals for the first backend milestone
 
