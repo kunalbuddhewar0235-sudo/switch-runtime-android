@@ -1,6 +1,8 @@
 #include "guest_memory.hpp"
 #include <algorithm>
 #include <cstring>
+#include <iterator>
+#include <utility>
 #include <limits>
 #include <new>
 
