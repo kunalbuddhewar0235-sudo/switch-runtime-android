@@ -105,14 +105,20 @@ switchruntime_aarch64_guest_context_call:
 
     // x16 is the IP0 scratch register at a function-call boundary.
     // x9 is restored last so it can be used to install guest SP.
+    ldr     x30, [x16, #240]       // preserved guest LR / host return on first entry
     ldr     x9, [x16, #768]
     mov     sp, x9
     ldr     x16, [x16, #776]
     ldr     x9, [x18, #192]
     ldr     x9, [x9, #72]
-    blr     x16
+    br      x16                    // x16 is caller-saved IP0 at this ABI boundary
 
+.global switchruntime_aarch64_guest_signal_return
+.type switchruntime_aarch64_guest_signal_return, %function
+switchruntime_aarch64_guest_signal_return:
 .Lguest_context_return:
+    // Both normal guest RET and the signal trampoline arrive here. x18 points
+    // at the saved host frame; guest x18 is platform-reserved by this ABI.
     // Save scratch registers before using them to recover the host frame.
     str     x9,  [x18, #232]
     str     x16, [x18, #216]
@@ -218,6 +224,7 @@ switchruntime_aarch64_guest_context_call:
     mov     sp, x9
     ret
 .size switchruntime_aarch64_guest_context_call, .-switchruntime_aarch64_guest_context_call
+.size switchruntime_aarch64_guest_signal_return, .-switchruntime_aarch64_guest_signal_return
 
 // A non-faulting register-pattern guest function copied into GuestMemory by
 // the device diagnostic. x18 is intentionally untouched/reserved.
