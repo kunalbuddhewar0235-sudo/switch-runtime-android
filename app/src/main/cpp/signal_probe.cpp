@@ -1,6 +1,7 @@
 #include "signal_probe.hpp"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <csignal>
 #include <pthread.h>
