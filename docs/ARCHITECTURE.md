@@ -23,3 +23,12 @@ No module may claim compatibility until backed by tests and device evidence.
 The guest memory layer currently maps page-aligned host-backed regions with read/write/execute permissions, rejects overlaps and out-of-range access, and charges/releases the guest memory ledger. It is a simple region manager, not yet a full Switch page-table, aliasing, shared-memory, or GPU-VA implementation.
 
 The ARM64 core currently executes a small interpreter subset: NOP, MOVZ, ADD/SUB immediate, unconditional B, RET, SVC trap, and BRK trap. SVC exposes its immediate in X8 for a future HLE dispatcher. This is not sufficient to boot Horizon or execute commercial games; full AArch64 coverage, precise exceptions, ABI behavior, SIMD/FP, atomics, and JIT/dynarec are future work.
+
+
+## Correctness fixes in the current pass
+
+- Guest memory manager now releases all still-mapped guest reservations on destruction; the ledger must outlive the manager.
+- ARM64 RET with register 31 reads XZR (zero), not SP.
+- ARM64 BL is no longer misdecoded as B; it remains unsupported until link-register (X30) writeback is implemented.
+- MOVZ to register 31 is treated as a discarded zero-register write.
+- Tests cover these branch/return cases.
