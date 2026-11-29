@@ -18,9 +18,10 @@ enum class GuestThreadState : std::uint8_t {
     Exited
 };
 
-// Versioned in-memory AArch64 guest architectural context. This is a data
-// contract only: no assembly entry/return code consumes it yet. guest_tp is a
-// guest virtual address, never a host TLS pointer.
+// Versioned in-memory AArch64 guest architectural context. The controlled
+// cooperative entry/signal-return backend consumes the register prefix and
+// trap metadata. x18 is platform-reserved by this ABI; guest_tp is a guest
+// virtual address, never a host TLS pointer.
 enum class GuestTrapKind : std::uint32_t {
     None,
     Yield,
