@@ -1,4 +1,5 @@
 #include "guest_entry_probe.hpp"
+#include "aarch64_guest_context.hpp"
 
 #include "guest_memory.hpp"
 #include "guest_stack.hpp"
@@ -12,6 +13,7 @@
 #include <pthread.h>
 #include <utility>
 #include <vector>
+#include <cstring>
 
 namespace switchruntime {
 namespace {
@@ -23,8 +25,7 @@ std::uint64_t read_thread_pointer() noexcept {
     return value;
 }
 
-extern "C" std::uint64_t switchruntime_aarch64_guest_entry_probe(
-    GuestAarch64Context* context) noexcept;
+
 #endif
 
 } // namespace
@@ -47,6 +48,11 @@ const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept
         case GuestEntryProbeStatus::SignalMaskRestoreFailed: return "worker signal-mask restore failed";
         case GuestEntryProbeStatus::Exception: return "C++ exception in guest entry probe";
         case GuestEntryProbeStatus::NotAarch64: return "not supported on non-AArch64 host";
+        case GuestEntryProbeStatus::HostFpStateNotRestored: return "host FPCR/FPSR not restored";
+        case GuestEntryProbeStatus::GuestGeneralRegisterMismatch: return "guest GPR pattern mismatch";
+        case GuestEntryProbeStatus::GuestSimdRegisterMismatch: return "guest SIMD pattern mismatch";
+        case GuestEntryProbeStatus::GuestFpStateMismatch: return "guest FPCR/FPSR capture mismatch";
+        case GuestEntryProbeStatus::GuestStackPointerMismatch: return "guest SP capture mismatch";
     }
     return "unknown guest entry probe status";
 }
@@ -75,19 +81,22 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         if (!memory.map(code_address, page_size,
                         GuestPermission::Read | GuestPermission::Write))
             return GuestEntryProbeStatus::CodeMapFailed;
-        // BTI c; MRS X1,TPIDR_EL0; MOV W0,#42; RET. No memory access, SVC,
-        // or branch outside this fixed test stub.
-        constexpr std::array<std::uint32_t, 4> code{
-            0xD503245FU, 0xD53BD041U, 0x52800540U, 0xD65F03C0U
-        };
-        if (!memory.write(code_address, code.data(), sizeof(code)) ||
+        const auto code_begin = reinterpret_cast<std::uintptr_t>(
+            switchruntime_guest_register_pattern_start);
+        const auto code_end = reinterpret_cast<std::uintptr_t>(
+            switchruntime_guest_register_pattern_end);
+        if (code_end <= code_begin || code_end - code_begin > page_size)
+            return GuestEntryProbeStatus::CodeWriteOrProtectFailed;
+        const auto code_size = static_cast<std::size_t>(code_end - code_begin);
+        if (!memory.write(code_address, switchruntime_guest_register_pattern_start,
+                          code_size) ||
             !memory.protect(code_address,
                             GuestPermission::Read | GuestPermission::Execute))
             return GuestEntryProbeStatus::CodeWriteOrProtectFailed;
         __builtin___clear_cache(
             reinterpret_cast<char*>(static_cast<std::uintptr_t>(code_address)),
             reinterpret_cast<char*>(static_cast<std::uintptr_t>(code_address)) +
-                sizeof(code));
+                code_size);
 
         const std::vector<std::uint8_t> empty_tls;
         GuestTlsAllocator tls_allocator(ledger, empty_tls, 16, 0);
@@ -137,11 +146,20 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
             return GuestEntryProbeStatus::SignalMaskFailed;
 
         auto& guest_context = thread.context_for_runtime();
-        guest_context.x[0] = guest_context.guest_tp;
+        guest_context.fpcr = 0;
+        guest_context.fpsr = 0;
         const std::uint64_t host_tp_before = read_thread_pointer();
+        std::uint32_t host_fpcr_before = 0;
+        std::uint32_t host_fpsr_before = 0;
+        asm volatile("mrs %0, fpcr\\n\\tmrs %1, fpsr"
+                     : "=r"(host_fpcr_before), "=r"(host_fpsr_before));
         const std::uint64_t result =
-            switchruntime_aarch64_guest_entry_probe(&guest_context);
+            switchruntime_aarch64_guest_context_call(&guest_context);
         const std::uint64_t host_tp_after = read_thread_pointer();
+        std::uint32_t host_fpcr_after = 0;
+        std::uint32_t host_fpsr_after = 0;
+        asm volatile("mrs %0, fpcr\\n\\tmrs %1, fpsr"
+                     : "=r"(host_fpcr_after), "=r"(host_fpsr_after));
 
         const int restore_result =
             ::pthread_sigmask(SIG_SETMASK, &previous_mask, nullptr);
@@ -149,11 +167,34 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         if (host_tp_before == 0) return GuestEntryProbeStatus::HostThreadPointerZero;
         if (host_tp_before != host_tp_after)
             return GuestEntryProbeStatus::HostThreadPointerNotRestored;
+        if (host_fpcr_before != host_fpcr_after ||
+            host_fpsr_before != host_fpsr_after)
+            return GuestEntryProbeStatus::HostFpStateNotRestored;
         if (result != 42) return GuestEntryProbeStatus::GuestReturnValueMismatch;
-        if (thread.context().x[0] != 42)
+        if (guest_context.x[0] != 42)
             return GuestEntryProbeStatus::ContextReturnRegisterMismatch;
-        if (thread.context().x[1] != thread.context().guest_tp)
+        if (guest_context.x[1] != guest_context.guest_tp)
             return GuestEntryProbeStatus::GuestThreadPointerReadbackMismatch;
+        if (guest_context.sp != thread.context().stack_base + thread.context().stack_size)
+            return GuestEntryProbeStatus::GuestStackPointerMismatch;
+        for (std::size_t reg = 2; reg <= 17; ++reg) {
+            if (guest_context.x[reg] != 0x100U + reg)
+                return GuestEntryProbeStatus::GuestGeneralRegisterMismatch;
+        }
+        for (std::size_t reg = 19; reg <= 29; ++reg) {
+            if (guest_context.x[reg] != 0x100U + reg)
+                return GuestEntryProbeStatus::GuestGeneralRegisterMismatch;
+        }
+        for (std::size_t reg = 0; reg < guest_context.v.size(); ++reg) {
+            const auto* bytes = reinterpret_cast<const std::uint8_t*>(
+                guest_context.v[reg].data());
+            for (std::size_t lane = 0; lane < 16; ++lane) {
+                if (bytes[lane] != static_cast<std::uint8_t>(0x10U + reg))
+                    return GuestEntryProbeStatus::GuestSimdRegisterMismatch;
+            }
+        }
+        if (guest_context.fpcr != 0x00C00000U || guest_context.fpsr != 1U)
+            return GuestEntryProbeStatus::GuestFpStateMismatch;
         return GuestEntryProbeStatus::Pass;
     } catch (...) {
         return GuestEntryProbeStatus::Exception;
