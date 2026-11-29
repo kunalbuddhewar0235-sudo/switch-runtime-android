@@ -18,6 +18,9 @@ constexpr bool has_permission(GuestPermission value, GuestPermission bit) {
 class GuestMemory final {
 public:
     explicit GuestMemory(MemoryLedger& ledger);
+    ~GuestMemory();
+    GuestMemory(const GuestMemory&) = delete;
+    GuestMemory& operator=(const GuestMemory&) = delete;
     bool map(std::uint64_t address, std::size_t size, GuestPermission permissions);
     bool unmap(std::uint64_t address);
     bool read(std::uint64_t address, void* output, std::size_t size) const;
