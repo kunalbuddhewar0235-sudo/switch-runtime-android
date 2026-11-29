@@ -104,7 +104,7 @@ bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
 // bounded raw-LZ4 block decoder; uncompressed NSO and NRO segments are copied.
 SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
                                      std::size_t size,
-                                     MemoryLedger& ledger) noexcept;
+                                     MemoryLedger& ledger);
 
 SwitchModuleDynamicInfo inspect_switch_module_dynamic(const SwitchModuleImage& image);
 
