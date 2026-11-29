@@ -173,6 +173,15 @@ int main() {
     assert(nro_parsed.has_dynamic_metadata);
     assert(nro_parsed.dynstr_offset == 4 && nro_parsed.dynstr_size == 4);
     assert(nro_parsed.dynsym_offset == 8 && nro_parsed.dynsym_size == 8);
+    auto aligned_nro = nro;
+    put32(aligned_nro, 0x1C, 1U); // Supported aligned-header flag.
+    assert(switchruntime::inspect_switch_module(aligned_nro.data(), aligned_nro.size()).valid);
+    auto compressed_nro = nro;
+    put32(compressed_nro, 0x1C, 2U); // Compressed NRO is not implemented.
+    assert(!switchruntime::inspect_switch_module(compressed_nro.data(), compressed_nro.size()).valid);
+    auto bad_nro_metadata = nro;
+    put32(bad_nro_metadata, 0x74, 0x100);
+    assert(!switchruntime::inspect_switch_module(bad_nro_metadata.data(), bad_nro_metadata.size()).valid);
 
     // NRO start stub's +4 word is the image-relative MOD0 offset.
     put32(nro, 4, 0x80);
