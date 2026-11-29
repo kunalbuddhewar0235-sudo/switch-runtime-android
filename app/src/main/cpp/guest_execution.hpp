@@ -26,7 +26,7 @@ struct GuestEntryCheck {
 class GuestExecutionGate final {
 public:
     static GuestEntryCheck inspect(const GuestThread& thread,
-                                   const GuestMemory& memory) noexcept {
+                                   const GuestMemory& memory) {
         const auto& context = thread.context();
         if (!thread.initialized() ||
             (context.state != GuestThreadState::Runnable &&
