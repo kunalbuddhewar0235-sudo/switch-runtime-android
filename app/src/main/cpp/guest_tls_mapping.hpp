@@ -32,6 +32,7 @@ public:
 private:
     GuestMemory* memory_ = nullptr;
     std::uint64_t address_ = 0;
+    std::uint64_t tls_address_ = 0;
     std::uint64_t mapping_base_ = 0;
     std::size_t mapping_size_ = 0;
     std::size_t logical_size_ = 0;
