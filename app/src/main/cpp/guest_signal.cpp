@@ -77,6 +77,7 @@ bool GuestSignalGuard::install() noexcept {
 #else
     if (active_ || g_guest_signal_guard_active.test_and_set(std::memory_order_acquire))
         return false;
+    claimed_ = true;
 
     alternate_stack_ = ::mmap(nullptr, kAlternateStackSize,
                               PROT_READ | PROT_WRITE,
@@ -138,15 +139,16 @@ void GuestSignalGuard::restore() noexcept {
         }
     }
     actions_installed_ = 0;
-    if (stack_installed_) {
-        if (::sigaltstack(&old_stack_, nullptr) == 0) stack_installed_ = false;
-    }
-    if (alternate_stack_ != nullptr) {
+    if (stack_installed_ && ::sigaltstack(&old_stack_, nullptr) == 0)
+        stack_installed_ = false;
+    // Never unmap a stack that the kernel may still use after a failed restore.
+    if (alternate_stack_ != nullptr && !stack_installed_) {
         ::munmap(alternate_stack_, kAlternateStackSize);
         alternate_stack_ = nullptr;
     }
-    if (active_ || g_guest_signal_guard_active.test_and_set(std::memory_order_acquire)) {
+    if (claimed_) {
         g_guest_signal_guard_active.clear(std::memory_order_release);
+        claimed_ = false;
     }
 #endif
     active_ = false;
