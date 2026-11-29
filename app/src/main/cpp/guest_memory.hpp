@@ -28,6 +28,7 @@ public:
     bool read(std::uint64_t address, void* output, std::size_t size) const;
     bool write(std::uint64_t address, const void* input, std::size_t size);
     bool fetch_u32(std::uint64_t address, std::uint32_t& instruction) const;
+    bool check_access(std::uint64_t address, std::size_t size, GuestPermission required) const;
     std::size_t region_count() const;
 
 private:
