@@ -53,6 +53,7 @@ struct alignas(16) GuestAarch64Context {
     std::uint64_t stack_base = 0;
     std::uint64_t stack_size = 0;
     GuestThreadState state = GuestThreadState::Created;
+    GuestTrapRecord trap{};
 };
 
 static_assert(std::is_standard_layout_v<GuestAarch64Context>);
@@ -68,7 +69,8 @@ static_assert(offsetof(GuestAarch64Context, guest_tp) == 792);
 static_assert(offsetof(GuestAarch64Context, stack_base) == 800);
 static_assert(offsetof(GuestAarch64Context, stack_size) == 808);
 static_assert(offsetof(GuestAarch64Context, state) == 816);
-static_assert(sizeof(GuestAarch64Context) == 832);
+static_assert(offsetof(GuestAarch64Context, trap) == 824);
+static_assert(sizeof(GuestAarch64Context) == 864);
 
 class GuestThread final {
 public:
