@@ -47,6 +47,30 @@ int main() {
     assert(compressed_info.segments[0].file_size == 0x10);
     assert(compressed_info.segments[0].memory_size == 0x20);
 
+    auto lz4_nso = nso;
+    put32(lz4_nso, 0x0C, 1U);
+    put32(lz4_nso, 0x10, 0x100);
+    put32(lz4_nso, 0x18, 4);
+    put32(lz4_nso, 0x60, 5);
+    lz4_nso[0x100] = 0x40; // Four literal bytes, no match sequence.
+    lz4_nso[0x101] = 'T';
+    lz4_nso[0x102] = 'E';
+    lz4_nso[0x103] = 'S';
+    lz4_nso[0x104] = 'T';
+    auto loaded_nso = switchruntime::load_switch_module(lz4_nso.data(), lz4_nso.size());
+    assert(loaded_nso.info.valid);
+    assert(loaded_nso.segments[0].size() == 4);
+    assert(std::memcmp(loaded_nso.segments[0].data(), "TEST", 4) == 0);
+
+    auto malformed_lz4 = lz4_nso;
+    malformed_lz4[0x100] = 0x00;
+    malformed_lz4[0x101] = 0x00;
+    malformed_lz4[0x102] = 0x00; // Invalid zero/backward offset.
+    auto rejected_lz4 = switchruntime::load_switch_module(
+        malformed_lz4.data(), malformed_lz4.size());
+    assert(!rejected_lz4.info.valid);
+    assert(rejected_lz4.segments[0].empty());
+
     std::vector<std::uint8_t> nro(0x200, 0);
     std::memcpy(nro.data() + 0x10, "NRO0", 4);
     put32(nro, 0x14, static_cast<std::uint32_t>(nro.size()));
