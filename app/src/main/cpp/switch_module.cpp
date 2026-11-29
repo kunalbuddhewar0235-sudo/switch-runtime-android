@@ -147,7 +147,7 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
         const auto embedded_offset = read_u32(h + 0x88);
         const auto embedded_size = read_u32(h + 0x8C);
         const auto ro_size = result.segments[1].memory_size;
-        if ((embedded_offset == 0) != (embedded_size == 0) ||
+        if ((embedded_size == 0 && embedded_offset != 0) ||
             (embedded_size != 0 &&
              !range_valid(embedded_offset, embedded_size, ro_size)))
             return fail(result, "NSO embedded payload exceeds rodata bounds");
