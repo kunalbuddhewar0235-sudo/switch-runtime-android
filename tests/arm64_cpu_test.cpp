@@ -14,5 +14,12 @@ int main() {
     assert(cpu.execute(0x14000002U) == switchruntime::CpuStepResult::Branch); // B +8
     assert(s.pc == 0x1014);
     assert(cpu.execute(0xFFFFFFFFU) == switchruntime::CpuStepResult::Unsupported);
+    assert(cpu.execute(0x94000001U) == switchruntime::CpuStepResult::Unsupported); // BL must not be mistaken for B
+    s.x[30] = 0x2000;
+    assert(cpu.execute(0xD65F03C0U) == switchruntime::CpuStepResult::Branch); // RET X30
+    assert(s.pc == 0x2000);
+    s.pc = 0x3000;
+    assert(cpu.execute(0xD65F03FFU) == switchruntime::CpuStepResult::Branch); // RET XZR -> address zero
+    assert(s.pc == 0);
     return 0;
 }
