@@ -26,7 +26,11 @@ bool GuestWorker::post(Task task) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (!started_ || stopping_) return false;
-        tasks_.push_back(std::move(task));
+        try {
+            tasks_.push_back(std::move(task));
+        } catch (...) {
+            return false;
+        }
     }
     wake_.notify_one();
     return true;
