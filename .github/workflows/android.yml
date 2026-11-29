@@ -34,6 +34,8 @@ jobs:
           ./guest-tls-test
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_thread_test.cpp app/src/main/cpp/guest_thread.cpp app/src/main/cpp/guest_stack.cpp app/src/main/cpp/guest_tls.cpp app/src/main/cpp/guest_tls_mapping.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o guest-thread-test
           ./guest-thread-test
+          g++ -std=c++20 -Wall -Wextra -Werror tests/switch_module_test.cpp app/src/main/cpp/switch_module.cpp -o switch-module-test
+          ./switch-module-test
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
