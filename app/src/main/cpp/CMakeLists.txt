@@ -5,6 +5,7 @@ add_library(switchruntime SHARED
     native_bridge.cpp
     memory_ledger.cpp
     guest_memory.cpp
+    guest_tls.cpp
     native_abi.cpp
     vulkan_backend.cpp
     elf_image.cpp
