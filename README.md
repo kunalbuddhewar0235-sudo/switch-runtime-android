@@ -37,7 +37,8 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 
 - Full guest module loading and execution: segment mapping/protection, relocations, TLS, exception and syscall compatibility.
 - Nintendo Switch NSO/NRO/KIP container parsing and module loading. Standard ELF validation is an engineering foundation, not a Switch game/package loader.
-- Guest AArch64 thread context and lifecycle data model (GPRs, SIMD/FP state, SP, PC, PSTATE, guest TP value, stack bounds, and lifecycle states); no host context switch or guest entry execution yet.
+- Guest AArch64 thread context and lifecycle data model (GPRs, SIMD/FP state, SP, PC, PSTATE, guest TP value, stack bounds, and lifecycle states).
+- RAII guest stack mappings with read/write guest permissions and a guarded execution-entry check. The check validates executable guest bytes but refuses native entry because guest memory is still vector-backed, not host-executable.
 - Targeted CPU/ABI translation for demonstrated incompatibilities.
 - NVN command decoding and Maxwell shader translation.
 - Vulkan logical-device/resource/pipeline execution and presentation.
