@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 #include "../app/src/main/cpp/guest_memory.hpp"
 #include "../app/src/main/cpp/memory_ledger.hpp"
 #include <vector>
@@ -51,6 +52,7 @@ int main() {
         mod0_nso.data(), mod0_nso.size(), mod_ledger);
     assert(mod_image.info.valid);
     auto mod_info = switchruntime::inspect_switch_module_dynamic(mod_image);
+    if (!mod_info.valid) std::fprintf(stderr, "MOD0 parser: %s\\n", mod_info.error.c_str());
     assert(mod_info.valid);
     assert(mod_info.mod0_address == 0x10);
     assert(mod_info.dynamic_address == 0x2000);
