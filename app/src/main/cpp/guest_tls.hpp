@@ -45,7 +45,8 @@ class GuestTlsAllocator final {
 public:
     GuestTlsAllocator(MemoryLedger& ledger,
                       const std::vector<std::uint8_t>& initialization_template,
-                      std::size_t alignment);
+                      std::size_t alignment,
+                      std::uint64_t virtual_address = 0);
 
     bool valid() const noexcept { return valid_; }
     std::size_t template_size() const noexcept { return template_.size(); }
