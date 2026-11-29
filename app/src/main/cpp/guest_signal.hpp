@@ -5,9 +5,10 @@
 
 namespace switchruntime {
 
-// Installs an alternate signal stack and AArch64 guest-exit handlers on the
-// current dedicated worker thread. Only one guest signal guard may be active
-// process-wide. The guard must outlive every guest entry on that worker.
+// Installs an alternate signal stack on the current dedicated worker and
+// process-wide AArch64 guest-exit handlers. Only one guard may be active.
+// Previous signal actions must remain unchanged between sequential runs;
+// non-guest thread signals are chained to the captured previous actions.
 class GuestSignalGuard final {
 public:
     GuestSignalGuard() = default;
