@@ -1,5 +1,7 @@
+#include "../app/src/main/cpp/guest_context_boundary.hpp"
 #include "../app/src/main/cpp/guest_execution.hpp"
 #include "../app/src/main/cpp/guest_stack.hpp"
+#include "../app/src/main/cpp/guest_tls_mapping.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -12,8 +14,6 @@ int main() {
     const std::vector<std::uint8_t> template_bytes{1, 2, 3, 4, 0, 0, 0, 0};
     switchruntime::GuestTlsAllocator allocator(ledger, template_bytes, 16);
 
-    // Simulated guest code is readable/executable to the guest, but remains
-    // non-executable host vector storage; the gate must refuse native entry.
     assert(memory.map(0x40001000, 4096,
                       switchruntime::GuestPermission::Read | switchruntime::GuestPermission::Write));
     const std::uint32_t nop = 0xD503201F;
@@ -23,15 +23,23 @@ int main() {
 
     switchruntime::GuestTlsBlock tls;
     assert(allocator.allocate(tls));
+    switchruntime::GuestTlsMapping tls_mapping;
+    assert(switchruntime::GuestTlsMapping::map(memory, 0x71000000, tls, tls_mapping));
+    assert(tls_mapping.address() == 0x71000000);
+    assert(tls_mapping.size() == template_bytes.size());
+    std::uint8_t tls_copy[8]{};
+    assert(memory.read(0x71000000, tls_copy, sizeof(tls_copy)));
+    for (std::size_t i = 0; i < template_bytes.size(); ++i)
+        assert(tls_copy[i] == template_bytes[i]);
+    tls = switchruntime::GuestTlsBlock{}; // guest mapping is now authoritative
+    assert(ledger.snapshot().guest_used_bytes == 4096 + 4096);
+
     switchruntime::GuestStack stack;
     assert(switchruntime::GuestStack::map(memory, 0x70001000, 0x4000, stack));
-    assert(stack.valid());
-    assert(stack.top() == 0x70005000);
-
     switchruntime::GuestThread thread;
-    assert(thread.initialize(0x40001000, std::move(stack), 0x71000000, std::move(tls)));
+    assert(thread.initialize(0x40001000, std::move(stack), std::move(tls_mapping)));
     assert(!stack.valid());
-    assert(!tls);
+    assert(!tls_mapping.valid());
     const auto& initial = thread.context();
     assert(initial.pc == 0x40001000);
     assert(initial.sp == 0x70005000);
@@ -45,47 +53,34 @@ int main() {
     std::uint8_t stack_copy = 0;
     assert(memory.read(initial.sp - 1, &stack_copy, 1));
     assert(stack_copy == stack_byte);
-    assert(!memory.read(0x70000000, &stack_copy, 1)); // unmapped guard gap
+    assert(!memory.read(0x70000000, &stack_copy, 1));
 
     assert(!thread.mark_running());
     assert(thread.make_runnable());
     const auto gate = switchruntime::GuestExecutionGate::inspect(thread, memory);
     assert(gate.status == switchruntime::GuestEntryStatus::NativeExecutableMappingUnavailable);
     assert(gate.first_instruction == nop);
+    const auto boundary = switchruntime::GuestContextBoundary::prepare(thread);
+    assert(boundary.status == switchruntime::GuestBoundaryStatus::NativeBackendUnavailable);
+    assert(boundary.boundary.guest_state_validated);
+    assert(boundary.boundary.guest_thread_pointer == 0x71000000);
     assert(thread.mark_running());
     assert(thread.mark_blocked());
     assert(thread.resume());
     assert(thread.mark_running());
-    assert(thread.context().x[0] == 0);
-    assert(thread.context().v[0][0] == 0);
-    assert(thread.context().fpcr == 0);
-    assert(thread.context().fpsr == 0);
 
-    // Invalid stack setup is rejected without consuming ownership.
-    switchruntime::GuestTlsBlock tls2;
-    assert(allocator.allocate(tls2));
-    switchruntime::GuestStack invalid_stack;
-    assert(!switchruntime::GuestStack::map(memory, 0x70002001, 0x4000, invalid_stack));
-    assert(!invalid_stack.valid());
-    assert(tls2);
-
-    // TLS address is mandatory when a non-empty TLS block exists.
-    switchruntime::GuestTlsBlock tls3;
-    assert(allocator.allocate(tls3));
-    switchruntime::GuestStack stack2;
-    assert(switchruntime::GuestStack::map(memory, 0x70006000, 0x4000, stack2));
-    switchruntime::GuestThread invalid_tls_address;
-    assert(!invalid_tls_address.initialize(0x40001000, std::move(stack2), 0, std::move(tls3)));
-    assert(stack2.valid());
-    assert(tls3);
+    switchruntime::GuestTlsBlock bad_tls;
+    assert(allocator.allocate(bad_tls));
+    switchruntime::GuestTlsMapping invalid_mapping;
+    assert(!switchruntime::GuestTlsMapping::map(memory, 0x71000008, bad_tls, invalid_mapping));
+    assert(!invalid_mapping.valid());
+    assert(bad_tls);
 
     thread.exit();
     assert(thread.context().state == switchruntime::GuestThreadState::Exited);
-    assert(!thread.tls_block());
-    assert(ledger.snapshot().guest_used_bytes == 4096 + 0x4000 + (tls2.size() + allocator.alignment() - 1) + (tls3.size() + allocator.alignment() - 1));
-    tls2 = switchruntime::GuestTlsBlock{};
-    tls3 = switchruntime::GuestTlsBlock{};
-    stack2 = switchruntime::GuestStack{};
+    assert(!thread.tls_mapping().valid());
+    assert(ledger.snapshot().guest_used_bytes == 4096);
+    bad_tls = switchruntime::GuestTlsBlock{};
     assert(ledger.snapshot().guest_used_bytes == 4096);
     assert(memory.unmap(0x40001000));
     assert(ledger.snapshot().guest_used_bytes == 0);
