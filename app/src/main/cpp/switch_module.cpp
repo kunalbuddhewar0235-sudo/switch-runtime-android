@@ -53,7 +53,7 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
     const auto* h = bytes + header_offset;
     result.format = is_nso ? SwitchModuleFormat::Nso : SwitchModuleFormat::Nro;
     result.version = is_nso ? read_u32(h + 4) : 0;
-    result.flags = read_u32(h + 8);
+    result.flags = is_nso ? read_u32(h + 0x0C) : read_u32(h + 8);
 
     if (is_nso) {
         result.declared_file_size = size;
