@@ -15,9 +15,11 @@ std::atomic_flag g_probe_active = ATOMIC_FLAG_INIT;
 volatile sig_atomic_t g_signal_seen = 0;
 volatile sig_atomic_t g_alt_stack_seen = 0;
 volatile sig_atomic_t g_host_tp_seen = 0;
-volatile std::uintptr_t g_alt_stack_low = 0;
-volatile std::uintptr_t g_alt_stack_high = 0;
-volatile std::uint64_t g_expected_host_tp = 0;
+std::atomic<std::uintptr_t> g_alt_stack_low{0};
+std::atomic<std::uintptr_t> g_alt_stack_high{0};
+std::atomic<std::uint64_t> g_expected_host_tp{0};
+static_assert(std::atomic<std::uintptr_t>::is_always_lock_free);
+static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 
 std::uint64_t read_thread_pointer() noexcept {
 #if defined(__aarch64__)
@@ -35,9 +37,10 @@ void host_signal_probe_handler(int, siginfo_t*, void*) noexcept {
     const auto stack_address =
         reinterpret_cast<std::uintptr_t>(&stack_marker);
     g_alt_stack_seen =
-        (stack_address >= g_alt_stack_low && stack_address < g_alt_stack_high)
+        (stack_address >= g_alt_stack_low.load(std::memory_order_relaxed) &&
+         stack_address < g_alt_stack_high.load(std::memory_order_relaxed))
             ? 1 : 0;
-    g_host_tp_seen = read_thread_pointer() == g_expected_host_tp ? 1 : 0;
+    g_host_tp_seen = read_thread_pointer() == g_expected_host_tp.load(std::memory_order_relaxed) ? 1 : 0;
     g_signal_seen = 1;
 }
 
@@ -71,9 +74,9 @@ bool run_host_signal_probe() noexcept {
     if (::sigaltstack(&test_stack, nullptr) != 0) goto cleanup;
     stack_installed = true;
 
-    g_alt_stack_low = reinterpret_cast<std::uintptr_t>(stack_memory);
-    g_alt_stack_high = g_alt_stack_low + kAlternateStackSize;
-    g_expected_host_tp = read_thread_pointer();
+    g_alt_stack_low.store(reinterpret_cast<std::uintptr_t>(stack_memory), std::memory_order_relaxed);
+    g_alt_stack_high.store(reinterpret_cast<std::uintptr_t>(stack_memory) + kAlternateStackSize, std::memory_order_relaxed);
+    g_expected_host_tp.store(read_thread_pointer(), std::memory_order_relaxed);
     g_signal_seen = 0;
     g_alt_stack_seen = 0;
     g_host_tp_seen = 0;
@@ -96,9 +99,9 @@ cleanup:
         success = false;
     if (::munmap(stack_memory, kAlternateStackSize) != 0)
         success = false;
-    g_alt_stack_low = 0;
-    g_alt_stack_high = 0;
-    g_expected_host_tp = 0;
+    g_alt_stack_low.store(0, std::memory_order_relaxed);
+    g_alt_stack_high.store(0, std::memory_order_relaxed);
+    g_expected_host_tp.store(0, std::memory_order_relaxed);
     g_probe_active.clear(std::memory_order_release);
     return success;
 }
