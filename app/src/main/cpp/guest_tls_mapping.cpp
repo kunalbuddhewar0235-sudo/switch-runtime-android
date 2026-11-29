@@ -72,7 +72,13 @@ bool GuestTlsMapping::map(GuestMemory& memory, std::uint64_t guest_address,
     const std::uint64_t tls_size = source.size();
     if (tls_offset > std::numeric_limits<std::uint64_t>::max() - tls_size)
         return false;
-    const std::uint64_t dtv_offset_unaligned = tls_offset + tls_size;
+    // Even with an empty PT_TLS image, reserve a distinct zero-length TLS
+    // anchor before the DTV. Otherwise DTV begins exactly at tls_address and
+    // its two entries overwrite the TLS pointer target.
+    const std::uint64_t tls_storage_span = std::max<std::uint64_t>(tls_size, 1);
+    if (tls_offset > std::numeric_limits<std::uint64_t>::max() - tls_storage_span)
+        return false;
+    const std::uint64_t dtv_offset_unaligned = tls_offset + tls_storage_span;
     if (dtv_offset_unaligned > std::numeric_limits<std::uint64_t>::max() - 7)
         return false;
     const std::uint64_t dtv_offset = (dtv_offset_unaligned + 7) & ~std::uint64_t{7};

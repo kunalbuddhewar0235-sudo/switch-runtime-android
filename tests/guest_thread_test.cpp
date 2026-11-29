@@ -137,6 +137,7 @@ int main() {
     std::uint64_t empty_dtv[2]{};
     assert(memory.read(empty_tcb[0], empty_dtv, sizeof(empty_dtv)));
     assert(empty_dtv[0] == 1 && empty_dtv[1] == empty_mapping.tls_address());
+    assert(empty_tcb[0] >= empty_mapping.tls_address() + 1);
     empty_mapping.reset();
     assert(ledger.snapshot().guest_used_bytes == 4096);
 

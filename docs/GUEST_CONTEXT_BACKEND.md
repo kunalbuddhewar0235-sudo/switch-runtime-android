@@ -65,8 +65,12 @@ AArch64 SVC executes a Linux syscall on Android; it does not automatically retur
 7. Add a host-only SIGUSR2 probe on the dedicated worker using sigaltstack and SA_SIGINFO|SA_ONSTACK; verify handler stack location and unchanged host TPIDR_EL0. Implemented and passed on the target device.
 8. Add an assembly-first TPIDR_EL0 signal roundtrip diagnostic: briefly install a non-Bionic marker TP, issue raw `tgkill` without calling Bionic, enter an assembly signal handler, capture the interrupted guest TP, restore host TP before calling a minimal C callback, restore guest TP before returning to the kernel restorer, record TP at the first instruction after `rt_sigreturn`, and immediately restore host TP before returning to C++. Implemented and passed on the target device. This is a controlled signal-boundary test, not guest execution.
 9. Extend signal validation to synchronous SIGSEGV/SIGBUS and asynchronous delivery while guest TP is active. The current SIGUSR2 roundtrip does not establish those paths; native guest entry remains blocked.
-10. Define and test a versioned AArch64 guest register-context ABI. Implemented as `GuestAarch64Context` ABI v1 with compile-time offset, size, and alignment checks; no assembly consumes this layout yet.
-11. Add TLS-aware guest entry/return with full register preservation and tests for guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
+10. Define and test a versioned AArch64 guest register-context ABI. Implemented as `GuestAarch64Context` ABI v1 with compile-time offset, size, and alignment checks.
+11. Add a controlled one-shot AArch64 assembly entry/return diagnostic using a fixed BTI/MOV/RET test stub, a mapped guest stack and TLS block, and the ABI v1 context. The probe saves host callee-saved GPRs, d8-d15, FPCR/FPSR, SP, x18 and TPIDR_EL0; it installs guest SP/TP and SIMD/GPR arguments, returns through a private trampoline, and restores host TLS before C++ resumes. It blocks asynchronous signals during this tiny diagnostic window. The test stub must obey AAPCS64 and leave reserved x18 untouched. This is not general guest execution, does not recover synchronous faults, and does not save a resumable full guest context.
+12. Extend signal validation to synchronous SIGSEGV/SIGBUS and asynchronous delivery during guest execution. Current signal probes do not establish these paths; unrestricted native guest entry remains blocked.
+13. Implement a resumable full guest context switch, explicit fault/yield exits, and tests for register preservation, guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
+14. Add guest SVC/service interception and safe fault-to-runtime exit handling.
+15. Enable guest entry only for modules whose ABI, relocations, TLS, syscall and signal requirements are supported.
 12. Add guest SVC/service interception and safe fault-to-runtime exit handling.
 13. Enable guest entry only for modules whose ABI, relocations, TLS, syscall and signal requirements are supported.
 
@@ -81,4 +85,4 @@ AArch64 SVC executes a Linux syscall on Android; it does not automatically retur
 
 ## Verification
 
-A successful host C++ test or Android APK build proves compilation and the tested invariants only. The assembly boundary, TPIDR_EL0 behavior, guest-phase signal handling, and actual guest return must be tested on the target Snapdragon 7s Gen 3 Android device before enabling guest execution. The current host SIGUSR2 probe is not evidence of guest-phase signal safety.
+A successful host C++ test or Android APK build proves compilation and the tested invariants only. The assembly boundary, TPIDR_EL0 behavior, guest-phase signal handling, and actual guest return must be tested on the target Snapdragon 7s Gen 3 Android device before enabling guest execution. The current host SIGUSR2 probe is not evidence of general guest-phase signal safety. The controlled entry diagnostic blocks asynchronous signals and executes only a fixed non-faulting stub; it is not a production execution path.

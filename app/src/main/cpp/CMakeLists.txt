@@ -14,6 +14,7 @@ add_library(switchruntime SHARED
     guest_tls_mapping.cpp
     guest_thread.cpp
     guest_worker.cpp
+    guest_entry_probe.cpp
     signal_probe.cpp
     guest_stack.cpp
     native_abi.cpp
@@ -23,10 +24,14 @@ add_library(switchruntime SHARED
     switch_module.cpp
 )
 
-# The first native boundary milestone is an AArch64-only host ABI probe.
-# It does not switch stacks, TLS, signals, or enter guest code.
+# AArch64-only diagnostics: host ABI, guest-TP signal roundtrip, and a
+# controlled one-shot guest function call. The general execution gate stays off.
 if(ANDROID_ABI STREQUAL "arm64-v8a")
-    target_sources(switchruntime PRIVATE aarch64_boundary.S aarch64_signal_boundary.S)
+    target_sources(switchruntime PRIVATE
+        aarch64_boundary.S
+        aarch64_signal_boundary.S
+        aarch64_guest_entry.S
+    )
 endif()
 target_compile_features(switchruntime PRIVATE cxx_std_20)
 target_compile_options(switchruntime PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
