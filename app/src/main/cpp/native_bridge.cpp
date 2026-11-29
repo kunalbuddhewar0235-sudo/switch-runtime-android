@@ -1,5 +1,6 @@
 #include <jni.h>
 #include "memory_ledger.hpp"
+#include "guest_memory.hpp"
 #include "native_abi.hpp"
 #include "vulkan_backend.hpp"
 
@@ -129,6 +130,52 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         report += " Probe mapping released.";
     } else {
         report += " WARNING: probe munmap failed (errno " + std::to_string(errno) + ").";
+    }
+
+    // Verify the actual GuestMemory mapping strategy at the normal ET_DYN
+    // base. This is a disposable host-side stub, never a Switch guest module.
+    switchruntime::MemoryLedger guest_probe_ledger(
+        static_cast<std::uint64_t>(page_size) * 2,
+        static_cast<std::uint64_t>(page_size) * 2);
+    switchruntime::GuestMemory guest_probe(guest_probe_ledger);
+    constexpr std::uint64_t guest_probe_address = 0x40000000ULL;
+    if (guest_probe.map(guest_probe_address, static_cast<std::size_t>(page_size),
+                       switchruntime::GuestPermission::Read |
+                       switchruntime::GuestPermission::Write)) {
+        const auto* direct = guest_probe.host_address(
+            guest_probe_address, sizeof(std::uint32_t),
+            switchruntime::GuestPermission::Write);
+        const bool identity = direct == reinterpret_cast<const void*>(
+            static_cast<std::uintptr_t>(guest_probe_address));
+        report += identity ? " Exact guest VA mapping: OK. "
+                           : " Exact guest VA mapping: identity mismatch. ";
+#if defined(__aarch64__)
+        constexpr std::uint32_t guest_stub[] = {
+            0xD503245FU, 0x52800540U, 0xD65F03C0U
+        };
+        if (identity &&
+            guest_probe.write(guest_probe_address, guest_stub, sizeof(guest_stub)) &&
+            guest_probe.protect(guest_probe_address,
+                switchruntime::GuestPermission::Read |
+                switchruntime::GuestPermission::Execute)) {
+            __builtin___clear_cache(
+                reinterpret_cast<char*>(static_cast<std::uintptr_t>(guest_probe_address)),
+                reinterpret_cast<char*>(static_cast<std::uintptr_t>(guest_probe_address)) +
+                    sizeof(guest_stub));
+            using GuestAddressProbe = std::uint32_t (*)();
+            const auto probe = reinterpret_cast<GuestAddressProbe>(
+                static_cast<std::uintptr_t>(guest_probe_address));
+            report += probe() == 42U
+                ? "Exact guest-VA RX execution: PASS (returned 42). "
+                : "Exact guest-VA RX execution: FAIL. ";
+        } else {
+            report += "Exact guest-VA RX execution: SKIPPED (write/protection failed). ";
+        }
+#else
+        report += "Exact guest-VA RX execution: SKIPPED (non-AArch64 build). ";
+#endif
+    } else {
+        report += "Exact guest VA mapping: UNAVAILABLE (address occupied or kernel rejected safe reservation). ";
     }
     return env->NewStringUTF(report.c_str());
 }
