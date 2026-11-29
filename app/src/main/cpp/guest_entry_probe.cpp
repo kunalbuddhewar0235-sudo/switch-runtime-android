@@ -167,14 +167,16 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
             asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_before));
             asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_before));
 
-            std::uint64_t result =
+            const std::uint64_t yield_result =
                 switchruntime_aarch64_guest_context_call(&guest_context);
-            if (guest_context.trap.kind != GuestTrapKind::Yield ||
+            if (yield_result != 42 ||
+                guest_context.trap.kind != GuestTrapKind::Yield ||
                 guest_context.pc != code_address + (code_size - 4U))
                 return GuestEntryProbeStatus::GuestYieldTrapMismatch;
             // Resume at the instruction after BRK. The guest LR remains the
             // original host return trampoline, so RET exits the same call.
-            result = switchruntime_aarch64_guest_context_call(&guest_context);
+            const std::uint64_t result =
+                switchruntime_aarch64_guest_context_call(&guest_context);
 
             const std::uint64_t host_tp_after = read_thread_pointer();
             std::uint64_t host_fpcr_after = 0;
