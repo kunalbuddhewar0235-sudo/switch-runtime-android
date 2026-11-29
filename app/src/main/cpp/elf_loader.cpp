@@ -181,6 +181,11 @@ GuestLoadResult load_elf_segments(
             }
         }
         pages.resize(output);
+        for (const auto& page : pages) {
+            if (has_permission(page.permissions, GuestPermission::Write) &&
+                has_permission(page.permissions, GuestPermission::Execute))
+                return fail("Shared PT_LOAD page would violate write-xor-execute policy");
+        }
         result.mapped_region_bases.reserve(pages.size());
     } catch (const std::bad_alloc&) {
         return fail("Unable to allocate ELF page mapping plan");
