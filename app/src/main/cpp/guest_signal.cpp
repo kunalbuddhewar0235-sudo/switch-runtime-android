@@ -12,6 +12,16 @@
 #include <unistd.h>
 
 namespace switchruntime {
+
+#if defined(__aarch64__)
+extern "C" {
+alignas(8) std::atomic<std::uint64_t> switchruntime_guest_active_frame{0};
+void switchruntime_aarch64_guest_signal_handler(int, siginfo_t*, void*) noexcept;
+void switchruntime_aarch64_guest_signal_return() noexcept;
+}
+static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
+#endif
+
 namespace {
 
 #if defined(__aarch64__)
@@ -22,15 +32,6 @@ constexpr std::uint16_t kGuestServiceImmediateBit = 0x8000;
 std::atomic_flag g_guest_signal_guard_active = ATOMIC_FLAG_INIT;
 struct sigaction g_previous_process_actions[5]{};
 bool g_previous_process_actions_initialized = false;
-
-extern "C" {
-alignas(8) std::atomic<std::uint64_t> switchruntime_guest_active_frame{0};
-static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
-}
-
-extern "C" void switchruntime_aarch64_guest_signal_handler(
-    int, siginfo_t*, void*) noexcept;
-extern "C" void switchruntime_aarch64_guest_signal_return() noexcept;
 
 struct Aarch64ContextHeader {
     std::uint32_t magic;
