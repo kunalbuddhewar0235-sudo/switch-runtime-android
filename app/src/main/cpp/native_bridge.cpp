@@ -5,6 +5,8 @@
 #include "vulkan_backend.hpp"
 #include "aarch64_host_boundary.hpp"
 #include "guest_worker.hpp"
+#include "signal_probe.hpp"
+#include <atomic>
 
 #include <string>
 #include <cerrno>
@@ -162,6 +164,19 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
 #else
         report += "Dedicated worker host TPIDR_EL0 capture: SKIPPED (non-AArch64). ";
 #endif
+        std::atomic<bool> signal_probe_ok{false};
+        const bool signal_task_posted = worker.post([&signal_probe_ok] {
+            signal_probe_ok.store(switchruntime::run_host_signal_probe(),
+                                  std::memory_order_release);
+        });
+        if (signal_task_posted) {
+            worker.wait_idle();
+            report += signal_probe_ok.load(std::memory_order_acquire)
+                ? "Host SIGUSR1 alternate-stack/host-TLS probe: PASS. "
+                : "Host SIGUSR1 alternate-stack/host-TLS probe: FAIL. ";
+        } else {
+            report += "Host SIGUSR1 alternate-stack/host-TLS probe: SKIPPED (worker queue). ";
+        }
         worker.stop();
     } else {
         report += "Dedicated worker host TPIDR_EL0 capture: FAIL (worker startup). ";
