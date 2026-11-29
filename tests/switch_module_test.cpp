@@ -187,17 +187,21 @@ int main() {
     auto lz4_nso = nso;
     put32(lz4_nso, 0x0C, 1U);
     put32(lz4_nso, 0x10, 0x100);
-    put32(lz4_nso, 0x18, 4);
-    put32(lz4_nso, 0x60, 5);
-    lz4_nso[0x100] = 0x40; // Four literal bytes, no match sequence.
+    put32(lz4_nso, 0x18, 8);
+    put32(lz4_nso, 0x60, 9);
+    lz4_nso[0x100] = 0x80; // Eight literal bytes, no match sequence.
     lz4_nso[0x101] = 'T';
     lz4_nso[0x102] = 'E';
     lz4_nso[0x103] = 'S';
     lz4_nso[0x104] = 'T';
+    lz4_nso[0x105] = 0;
+    lz4_nso[0x106] = 0;
+    lz4_nso[0x107] = 0;
+    lz4_nso[0x108] = 0;
     switchruntime::MemoryLedger ledger(16 * 4096, 16 * 4096);
     auto loaded_nso = switchruntime::load_switch_module(lz4_nso.data(), lz4_nso.size(), ledger);
     assert(loaded_nso.info.valid);
-    assert(loaded_nso.segments[0].size() == 4);
+    assert(loaded_nso.segments[0].size() == 8);
     assert(std::memcmp(loaded_nso.segments[0].data(), "TEST", 4) == 0);
 
     {
@@ -207,9 +211,9 @@ int main() {
         assert(mapping.active());
         assert(mapping.segment_address(0) == 0);
         assert(ledger.snapshot().guest_used_bytes == 4 * 4096);
-        assert(loaded_nso.staging_bytes() == 68);
-        assert(ledger.snapshot().total_used_bytes == 4 * 4096 + 68);
-        std::array<std::uint8_t, 4> text_bytes{};
+        assert(loaded_nso.staging_bytes() == 72);
+        assert(ledger.snapshot().total_used_bytes == 4 * 4096 + 72);
+        std::array<std::uint8_t, 8> text_bytes{};
         assert(guest_memory.read(0, text_bytes.data(), text_bytes.size()));
         assert(std::memcmp(text_bytes.data(), "TEST", 4) == 0);
         assert(!guest_memory.write(0, "FAIL", 4)); // RX text is not writable.
