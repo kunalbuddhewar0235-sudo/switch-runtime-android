@@ -80,6 +80,7 @@ int main() {
     switchruntime::MemoryLedger mod_ledger(16 * 4096, 16 * 4096);
     auto mod_image = switchruntime::load_switch_module(
         mod0_nso.data(), mod0_nso.size(), mod_ledger);
+    if (!mod_image.info.valid) std::fprintf(stderr, "MOD0 image: %s\\n", mod_image.info.error.c_str());
     assert(mod_image.info.valid);
     auto mod_info = switchruntime::inspect_switch_module_dynamic(mod_image);
     if (!mod_info.valid) std::fprintf(stderr, "MOD0 parser: %s\\n", mod_info.error.c_str());
