@@ -21,7 +21,12 @@ enum class GuestEntryProbeStatus : unsigned {
     GuestThreadPointerReadbackMismatch = 12,
     SignalMaskRestoreFailed = 13,
     Exception = 14,
-    NotAarch64 = 15
+    NotAarch64 = 15,
+    HostFpStateNotRestored = 16,
+    GuestGeneralRegisterMismatch = 17,
+    GuestSimdRegisterMismatch = 18,
+    GuestFpStateMismatch = 19,
+    GuestStackPointerMismatch = 20
 };
 
 GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept;

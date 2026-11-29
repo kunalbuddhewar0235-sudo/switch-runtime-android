@@ -115,3 +115,49 @@ using real GuestMemory, GuestStack, GuestTlsMapping, and GuestThread objects.
 - Implement and validate synchronous-fault and asynchronous-signal exits
   before any general guest entry is enabled.
 - Keep the production execution gate closed until the above are device-tested.
+
+
+## Stage 4: controlled GPR/SIMD context roundtrip
+
+Added `aarch64_guest_context.S` and `aarch64_guest_context.hpp` for a
+controlled AAPCS64 guest *function-call* diagnostic. The diagnostic loads
+guest argument/callee-saved GPR values, loads all 128 bits of v0-v31, installs
+the guest TPIDR_EL0/FPCR/FPSR, branches to a fixed trusted function, captures
+x0-x17 and x19-x30 plus v0-v31 on its return, records guest SP/TPIDR_EL0/
+FPCR/FPSR/NZCV, and restores host x19-x29/x30, SP, x18, host TPIDR_EL0,
+FPCR/FPSR and the AAPCS64 callee-saved low lanes d8-d15 before returning to
+C++.
+
+The device diagnostic copies a fixed assembly register-pattern function into
+GuestMemory, makes it RX, then performs three consecutive call/return
+roundtrips. It checks GPR patterns, all 16 bytes of each SIMD register,
+guest FPCR/FPSR, guest TPIDR_EL0 readback, guest SP, and host TPIDR_EL0/
+FPCR/FPSR restoration. This is materially stronger than the prior x0/x1
+return-value stub.
+
+### Explicit limits of Stage 4
+
+- This is still a trusted, non-faulting function-call diagnostic, not a
+  resumable guest context switch. It cannot suspend at arbitrary PCs or
+  resume arbitrary guest instruction streams.
+- x18 is Android's reserved platform register and temporarily carries the
+  private host-frame pointer. Guest code must not read or modify x18. This
+  constraint is not a security boundary against malicious guest code.
+- x16 is IP0 and carries the entry branch target at the call boundary.
+  x30 is the return link installed by BLR. Neither is a general initial
+  register restore at function entry.
+- PSTATE capture is limited to user-readable NZCV; privileged PSTATE bits
+  are neither read nor written.
+- The assembly path does not recover synchronous SIGSEGV/SIGBUS/SIGILL/SIGFPE,
+  and does not implement guest SVC/service dispatch. Asynchronous signals
+  are blocked during this small diagnostic window.
+- Host caller-saved GPRs and SIMD lanes are caller-clobbered under AAPCS64.
+  The boundary restores the host callee-saved contract, including d8-d15,
+  but does not promise a full host architectural snapshot.
+- Repeated calls of the fixed test function do not prove general worker reuse,
+  nested guest entry, arbitrary guest yield, or Switch title compatibility.
+
+The general guest execution gate remains closed. The next backend stage must
+provide an explicit resumable yield/exit protocol, synchronous fault landing,
+signal-safe host/guest TP transitions, and tests on the target device before
+any arbitrary guest PC is admitted.
