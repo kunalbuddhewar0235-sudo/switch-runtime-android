@@ -198,7 +198,7 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
                 : "AArch64 guest-TP signal trampoline roundtrip: FAIL. ";
             const auto entry_status = static_cast<switchruntime::GuestEntryProbeStatus>(
                 guest_entry_probe_status.load(std::memory_order_acquire));
-            report += std::string("Controlled AArch64 guest entry/return probe: ") +
+            report += std::string("Controlled AArch64 guest trap/SVC/fault probe: ") +
                 switchruntime::guest_entry_probe_status_name(entry_status) +
                 " (general guest execution remains disabled). ";
 #else
