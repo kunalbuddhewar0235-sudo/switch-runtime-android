@@ -45,7 +45,8 @@ bool decompress_lz4_block(const std::uint8_t* src, std::size_t src_size,
             while (extension == 255) {
                 if (si >= src_size) return false;
                 extension = src[si++];
-                if (literal_length > dst_size - std::min(di, dst_size) - extension)
+                if (di > dst_size || extension > dst_size - di ||
+                    literal_length > dst_size - di - extension)
                     return false;
                 literal_length += extension;
             }
@@ -68,12 +69,14 @@ bool decompress_lz4_block(const std::uint8_t* src, std::size_t src_size,
             while (extension == 255) {
                 if (si >= src_size) return false;
                 extension = src[si++];
-                if (match_length > dst_size - std::min(di, dst_size) - extension)
+                if (di > dst_size || extension > dst_size - di ||
+                    match_length > dst_size - di - extension)
                     return false;
                 match_length += extension;
             }
         }
-        if (match_length > dst_size - di - 4) return false;
+        if (di > dst_size || dst_size - di < 4 ||
+            match_length > dst_size - di - 4) return false;
         match_length += 4;
         for (std::size_t i = 0; i < match_length; ++i)
             dst[di + i] = dst[di + i - offset];
