@@ -4,7 +4,9 @@
 #include "guest_stack.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 namespace switchruntime {
 
@@ -16,9 +18,12 @@ enum class GuestThreadState : std::uint8_t {
     Exited
 };
 
-// Architecture-neutral ownership shell for an AArch64 guest thread.
-// guest_tp is a guest virtual address only; it is never a host TLS pointer.
-struct GuestAarch64Context {
+// Versioned in-memory AArch64 guest architectural context. This is a data
+// contract only: no assembly entry/return code consumes it yet. guest_tp is a
+// guest virtual address, never a host TLS pointer.
+inline constexpr std::uint32_t kGuestAarch64ContextAbiVersion = 1;
+
+struct alignas(16) GuestAarch64Context {
     std::array<std::uint64_t, 31> x{};
     std::array<std::array<std::uint64_t, 2>, 32> v{};
     std::uint32_t fpcr = 0;
@@ -31,6 +36,21 @@ struct GuestAarch64Context {
     std::uint64_t stack_size = 0;
     GuestThreadState state = GuestThreadState::Created;
 };
+
+static_assert(std::is_standard_layout_v<GuestAarch64Context>);
+static_assert(alignof(GuestAarch64Context) == 16);
+static_assert(offsetof(GuestAarch64Context, x) == 0);
+static_assert(offsetof(GuestAarch64Context, v) == 248);
+static_assert(offsetof(GuestAarch64Context, fpcr) == 760);
+static_assert(offsetof(GuestAarch64Context, fpsr) == 764);
+static_assert(offsetof(GuestAarch64Context, sp) == 768);
+static_assert(offsetof(GuestAarch64Context, pc) == 776);
+static_assert(offsetof(GuestAarch64Context, pstate) == 784);
+static_assert(offsetof(GuestAarch64Context, guest_tp) == 792);
+static_assert(offsetof(GuestAarch64Context, stack_base) == 800);
+static_assert(offsetof(GuestAarch64Context, stack_size) == 808);
+static_assert(offsetof(GuestAarch64Context, state) == 816);
+static_assert(sizeof(GuestAarch64Context) == 832);
 
 class GuestThread final {
 public:
