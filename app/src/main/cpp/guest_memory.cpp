@@ -7,6 +7,23 @@
 #include <new>
 
 namespace switchruntime {
+namespace {
+constexpr std::size_t kPageSize = 4096;
+
+bool range_has_permission(const std::vector<GuestPermission>& pages,
+                          std::size_t offset, std::size_t size,
+                          GuestPermission required) {
+    if (size == 0) return true;
+    const std::size_t first = offset / kPageSize;
+    const std::size_t last = (offset + size - 1) / kPageSize;
+    if (last >= pages.size()) return false;
+    for (std::size_t page = first; page <= last; ++page) {
+        if (!has_permission(pages[page], required)) return false;
+    }
+    return true;
+}
+} // namespace
+
 GuestMemory::GuestMemory(MemoryLedger& ledger) : ledger_(ledger) {}
 
 GuestMemory::~GuestMemory() {
@@ -15,7 +32,7 @@ GuestMemory::~GuestMemory() {
 }
 
 bool GuestMemory::map(std::uint64_t address, std::size_t size, GuestPermission permissions) {
-    constexpr std::uint64_t page = 4096;
+    constexpr std::uint64_t page = kPageSize;
     if (size == 0 || (address & (page - 1)) != 0 || (size & (page - 1)) != 0 ||
         permissions == GuestPermission::None ||
         address > std::numeric_limits<std::uint64_t>::max() - size) return false;
@@ -28,7 +45,8 @@ bool GuestMemory::map(std::uint64_t address, std::size_t size, GuestPermission p
     }
     if (!ledger_.reserve_guest(size)) return false;
     try {
-        Region region{size, permissions, std::vector<std::uint8_t>(size, 0)};
+        Region region{size, std::vector<GuestPermission>(size / kPageSize, permissions),
+                      std::vector<std::uint8_t>(size, 0)};
         regions_.emplace(address, std::move(region));
     } catch (const std::bad_alloc&) {
         ledger_.release_guest(size);
@@ -42,7 +60,20 @@ bool GuestMemory::protect(std::uint64_t address, GuestPermission permissions) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = regions_.find(address);
     if (it == regions_.end()) return false;
-    it->second.permissions = permissions;
+    std::fill(it->second.page_permissions.begin(), it->second.page_permissions.end(), permissions);
+    return true;
+}
+
+bool GuestMemory::protect_page(std::uint64_t page_address, GuestPermission permissions) {
+    constexpr std::uint64_t page = kPageSize;
+    if ((page_address & (page - 1)) != 0 || permissions == GuestPermission::None) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = regions_.upper_bound(page_address);
+    if (it == regions_.begin()) return false;
+    --it;
+    const auto offset = page_address - it->first;
+    if (offset >= it->second.size || (offset & (page - 1)) != 0) return false;
+    it->second.page_permissions[static_cast<std::size_t>(offset / page)] = permissions;
     return true;
 }
 
@@ -63,8 +94,9 @@ bool GuestMemory::read(std::uint64_t address, void* output, std::size_t size) co
     if (it == regions_.begin()) return false;
     --it;
     const auto offset = address - it->first;
-    if (!has_permission(it->second.permissions, GuestPermission::Read) ||
-        offset > it->second.size || size > it->second.size - static_cast<std::size_t>(offset)) return false;
+    if (offset > it->second.size || size > it->second.size - static_cast<std::size_t>(offset) ||
+        !range_has_permission(it->second.page_permissions, static_cast<std::size_t>(offset),
+                              size, GuestPermission::Read)) return false;
     if (size != 0) std::memcpy(output, it->second.bytes.data() + offset, size);
     return true;
 }
@@ -76,8 +108,9 @@ bool GuestMemory::write(std::uint64_t address, const void* input, std::size_t si
     if (it == regions_.begin()) return false;
     --it;
     const auto offset = address - it->first;
-    if (!has_permission(it->second.permissions, GuestPermission::Write) ||
-        offset > it->second.size || size > it->second.size - static_cast<std::size_t>(offset)) return false;
+    if (offset > it->second.size || size > it->second.size - static_cast<std::size_t>(offset) ||
+        !range_has_permission(it->second.page_permissions, static_cast<std::size_t>(offset),
+                              size, GuestPermission::Write)) return false;
     if (size != 0) std::memcpy(it->second.bytes.data() + offset, input, size);
     return true;
 }
@@ -89,8 +122,10 @@ bool GuestMemory::fetch_u32(std::uint64_t address, std::uint32_t& instruction) c
     if (it == regions_.begin()) return false;
     --it;
     const auto offset = address - it->first;
-    if (!has_permission(it->second.permissions, GuestPermission::Execute) ||
-        offset > it->second.size || sizeof(instruction) > it->second.size - static_cast<std::size_t>(offset)) return false;
+    if (offset > it->second.size ||
+        sizeof(instruction) > it->second.size - static_cast<std::size_t>(offset) ||
+        !range_has_permission(it->second.page_permissions, static_cast<std::size_t>(offset),
+                              sizeof(instruction), GuestPermission::Execute)) return false;
     std::memcpy(&instruction, it->second.bytes.data() + offset, sizeof(instruction));
     return true;
 }
