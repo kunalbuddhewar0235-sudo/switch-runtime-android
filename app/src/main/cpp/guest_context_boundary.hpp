@@ -3,6 +3,7 @@
 #include "guest_thread.hpp"
 
 #include <cstdint>
+#include <limits>
 
 namespace switchruntime {
 
@@ -43,7 +44,7 @@ public:
         if (!thread.initialized() || guest.state != GuestThreadState::Runnable)
             return {GuestBoundaryStatus::ThreadNotRunnable, {}};
         if (guest.stack_base == 0 || guest.stack_size == 0 ||
-            guest.stack_size > UINT64_MAX - guest.stack_base ||
+            guest.stack_size > std::numeric_limits<std::uint64_t>::max() - guest.stack_base ||
             guest.sp <= guest.stack_base ||
             guest.sp > guest.stack_base + guest.stack_size ||
             (guest.sp & 15U) != 0)
