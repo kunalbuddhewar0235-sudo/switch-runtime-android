@@ -37,7 +37,7 @@ class MainActivity : Activity() {
         addLine(nativeGuestExecutionStatus())
         addLine("On-device memory capability test:")
         addLine(nativeMemoryPlatformDiagnostics())
-        addLine("Status: host ABI, Vulkan capability discovery, ELF64/AArch64 validation, guest segment mapping, relative relocations, and TLS template preparation implemented. Per-thread TLS setup, guest execution, and NVN/Maxwell translation remain in development.")
+        addLine("Status: host ABI and on-device executable-mapping probes passed; ELF64/AArch64 validation, guest segment mapping, relative relocations, TLS template preparation, per-thread guest TLS mapping, and host worker pthread implemented. Host TPIDR_EL0 capture is diagnostic only. Guest TPIDR_EL0 switching, signal-safe guest exit, syscall bridges, guest entry execution, and NVN/Maxwell translation remain in development.")
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
