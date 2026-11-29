@@ -1,6 +1,7 @@
 #include "elf_loader.hpp"
 
 #include <elf.h>
+#include <algorithm>
 #include <cstring>
 #include <limits>
 #include <vector>
@@ -148,61 +149,64 @@ GuestLoadResult load_elf_segments(
     if (image_bytes == nullptr || image_size == 0) return fail("ELF image bytes are empty");
     if (!image.valid()) return fail("ELF image has not passed validation");
 
-    // Preflight every segment before allocating anything. The current
-    // GuestMemory permission model is region-wide, so page-overlapping
-    // PT_LOAD segments cannot yet be represented safely and are rejected.
-    std::vector<std::pair<std::uint64_t, std::uint64_t>> page_ranges;
-    page_ranges.reserve(image.load_segments.size());
-    for (const auto& segment : image.load_segments) {
-        if (segment.file_size > segment.memory_size ||
-            segment.file_offset > image_size ||
-            segment.file_size > static_cast<std::uint64_t>(image_size) - segment.file_offset ||
-            segment.memory_size == 0 ||
-            segment.memory_size > std::numeric_limits<std::size_t>::max())
-            return fail("Invalid PT_LOAD file or memory range");
-        std::uint64_t start = 0, end = 0;
-        if (!checked_add(segment.virtual_address, image.load_bias, start) ||
-            !checked_add(start, segment.memory_size, end) ||
-            end > std::numeric_limits<std::uint64_t>::max() - kPageMask)
-            return fail("Guest segment address overflows");
-        const auto page_start = start & ~kPageMask;
-        const auto page_end = (end + kPageMask) & ~kPageMask;
-        for (const auto& existing : page_ranges) {
-            if (page_start < existing.second && existing.first < page_end)
-                return fail("PT_LOAD page ranges overlap; safe per-page permissions are not available yet");
+    struct PagePlan { std::uint64_t address; GuestPermission permissions; };
+    std::vector<PagePlan> pages;
+    try {
+        for (const auto& segment : image.load_segments) {
+            if (segment.file_size > segment.memory_size ||
+                segment.file_offset > image_size ||
+                segment.file_size > static_cast<std::uint64_t>(image_size) - segment.file_offset ||
+                segment.memory_size == 0 ||
+                segment.memory_size > std::numeric_limits<std::size_t>::max())
+                return fail("Invalid PT_LOAD file or memory range");
+            std::uint64_t start_address = 0, end_address = 0;
+            if (!checked_add(segment.virtual_address, image.load_bias, start_address) ||
+                !checked_add(start_address, segment.memory_size, end_address) ||
+                end_address > std::numeric_limits<std::uint64_t>::max() - kGuestPageSize)
+                return fail("Guest segment address overflows");
+            const auto first_page = start_address & ~kPageMask;
+            const auto page_end = (end_address + kPageMask) & ~kPageMask;
+            for (auto page = first_page; page < page_end; page += kGuestPageSize)
+                pages.push_back({page, final_permissions(segment.flags)});
         }
-        page_ranges.emplace_back(page_start, page_end);
+        std::sort(pages.begin(), pages.end(),
+                  [](const PagePlan& a, const PagePlan& b) { return a.address < b.address; });
+        std::size_t output = 0;
+        for (const auto& page : pages) {
+            if (output != 0 && pages[output - 1].address == page.address) {
+                pages[output - 1].permissions =
+                    pages[output - 1].permissions | page.permissions;
+            } else {
+                pages[output++] = page;
+            }
+        }
+        pages.resize(output);
+        result.mapped_region_bases.reserve(pages.size());
+    } catch (const std::bad_alloc&) {
+        return fail("Unable to allocate ELF page mapping plan");
     }
 
-    // Phase 1: map and initialize all prevalidated PT_LOAD ranges as RW/NX.
-    for (const auto& segment : image.load_segments) {
-        if (segment.file_size > segment.memory_size ||
-            segment.file_offset > image_size ||
-            segment.file_size > static_cast<std::uint64_t>(image_size) - segment.file_offset)
-            return fail("Segment file range is outside the supplied image");
-        if (segment.memory_size == 0 ||
-            segment.memory_size > std::numeric_limits<std::size_t>::max())
-            return fail("Segment memory size is unsupported on this host");
-
-        std::uint64_t guest_address = 0;
-        std::uint64_t segment_end = 0;
-        if (!checked_add(segment.virtual_address, image.load_bias, guest_address) ||
-            !checked_add(guest_address, segment.memory_size, segment_end))
-            return fail("Guest segment address overflows");
-
-        const std::uint64_t region_base = guest_address & ~kPageMask;
-        if (segment_end > std::numeric_limits<std::uint64_t>::max() - kPageMask)
-            return fail("Guest segment page range overflows");
-        const std::uint64_t region_end = (segment_end + kPageMask) & ~kPageMask;
-        const std::uint64_t region_size = region_end - region_base;
-        if (region_size == 0 || region_size > std::numeric_limits<std::size_t>::max())
-            return fail("Guest segment mapping size is unsupported");
-
-        if (!memory.map(region_base, static_cast<std::size_t>(region_size),
+    // Map contiguous page runs once; shared PT_LOAD pages are mapped only once.
+    for (std::size_t i = 0; i < pages.size();) {
+        const std::size_t first = i;
+        while (i + 1 < pages.size() &&
+               pages[i + 1].address - pages[i].address == kGuestPageSize) ++i;
+        const auto region_base = pages[first].address;
+        const auto page_count = i - first + 1;
+        if (page_count > std::numeric_limits<std::size_t>::max() / kGuestPageSize)
+            return fail("Guest mapping run is too large");
+        const auto region_size = page_count * static_cast<std::size_t>(kGuestPageSize);
+        if (!memory.map(region_base, region_size,
                         GuestPermission::Read | GuestPermission::Write))
-            return fail("Unable to map guest segment; overlapping pages or memory budget limit");
-
+            return fail("Unable to map guest pages; memory budget limit or address conflict");
         result.mapped_region_bases.push_back(region_base);
+        ++i;
+    }
+
+    // Copy file-backed bytes after all mappings exist. Zero-filled backing
+    // provides BSS and also preserves bytes from neighboring PT_LOAD ranges.
+    for (const auto& segment : image.load_segments) {
+        const auto guest_address = segment.virtual_address + image.load_bias;
         if (segment.file_size != 0 &&
             !memory.write(guest_address,
                           image_bytes + static_cast<std::size_t>(segment.file_offset),
@@ -236,12 +240,11 @@ GuestLoadResult load_elf_segments(
     if (!apply_relative_relocations(image_bytes, image_size, image, memory))
         return fail("Unsupported or malformed dynamic relocation table");
 
-    // Phase 3: apply final permissions only after all writes are complete.
-    for (std::size_t i = 0; i < image.load_segments.size(); ++i) {
-        const auto& segment = image.load_segments[i];
-        const auto region_base = (segment.virtual_address + image.load_bias) & ~kPageMask;
-        if (!memory.protect(region_base, final_permissions(segment.flags)))
-            return fail("Unable to apply final guest segment permissions");
+    // Phase 3: each shared page receives the union of all covering PT_LOAD flags.
+    for (const auto& page : pages) {
+        if (page.permissions == GuestPermission::None ||
+            !memory.protect_page(page.address, page.permissions))
+            return fail("Unable to apply final guest page permissions");
     }
 
     if (!checked_add(image.entry, image.load_bias, result.entry_point))
