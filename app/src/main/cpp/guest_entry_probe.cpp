@@ -46,13 +46,14 @@ const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept
         case GuestEntryProbeStatus::GuestThreadPointerReadbackMismatch: return "guest TPIDR_EL0 readback mismatch";
         case GuestEntryProbeStatus::SignalMaskRestoreFailed: return "worker signal-mask restore failed";
         case GuestEntryProbeStatus::Exception: return "C++ exception in guest entry probe";
+        case GuestEntryProbeStatus::NotAarch64: return "not supported on non-AArch64 host";
     }
     return "unknown guest entry probe status";
 }
 
 GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
 #if !defined(__aarch64__)
-    return GuestEntryProbeStatus::SignalMaskFailed;
+    return GuestEntryProbeStatus::NotAarch64;
 #else
     // Keep this diagnostic isolated: block asynchronous signals on the worker
     // during the short guest-TP window. Synchronous faults are not recoverable
