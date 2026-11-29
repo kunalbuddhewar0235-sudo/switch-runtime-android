@@ -17,12 +17,14 @@ int main() {
     image.dynamic_file_size = 4 * sizeof(Elf64_Dyn);
     image.load_segments.push_back({0, 4096, 0, 4096, 4096, PF_R | PF_X});
 
-    const Elf64_Dyn dynamic[] = {
-        {.d_tag = DT_RELA, .d_un = {.d_ptr = 0x200}},
-        {.d_tag = DT_RELASZ, .d_un = {.d_val = sizeof(Elf64_Rela)}},
-        {.d_tag = DT_RELAENT, .d_un = {.d_val = sizeof(Elf64_Rela)}},
-        {.d_tag = DT_NULL, .d_un = {.d_val = 0}}
-    };
+    Elf64_Dyn dynamic[4]{};
+    dynamic[0].d_tag = DT_RELA;
+    dynamic[0].d_un.d_ptr = 0x200;
+    dynamic[1].d_tag = DT_RELASZ;
+    dynamic[1].d_un.d_val = sizeof(Elf64_Rela);
+    dynamic[2].d_tag = DT_RELAENT;
+    dynamic[2].d_un.d_val = sizeof(Elf64_Rela);
+    dynamic[3].d_tag = DT_NULL;
     std::memcpy(bytes.data() + 0x100, dynamic, sizeof(dynamic));
 
     Elf64_Rela relocation{};
