@@ -7,6 +7,11 @@
 namespace switchruntime {
 GuestMemory::GuestMemory(MemoryLedger& ledger) : ledger_(ledger) {}
 
+GuestMemory::~GuestMemory() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& entry : regions_) ledger_.release_guest(entry.second.size);
+}
+
 bool GuestMemory::map(std::uint64_t address, std::size_t size, GuestPermission permissions) {
     constexpr std::uint64_t page = 4096;
     if (size == 0 || (address & (page - 1)) != 0 || (size & (page - 1)) != 0 ||
