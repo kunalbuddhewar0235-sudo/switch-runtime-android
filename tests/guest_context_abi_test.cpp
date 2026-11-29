@@ -21,6 +21,7 @@ int main() {
     assert(offsetof(switchruntime::GuestAarch64Context, fpcr) == 760);
     assert(offsetof(switchruntime::GuestAarch64Context, sp) == 768);
     assert(offsetof(switchruntime::GuestAarch64Context, pc) == 776);
-    assert(offsetof(switchruntime::GuestAarch64Context, guest_tp) == 792);\n    assert(offsetof(switchruntime::GuestAarch64Context, trap) == 824);
+    assert(offsetof(switchruntime::GuestAarch64Context, guest_tp) == 792);
+    assert(offsetof(switchruntime::GuestAarch64Context, trap) == 824);
     return 0;
 }
