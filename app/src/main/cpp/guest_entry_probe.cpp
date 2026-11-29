@@ -63,7 +63,10 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         GuestMemory memory(ledger);
         constexpr std::uint64_t code_address = 0x40000000ULL;
         constexpr std::uint64_t stack_address = 0x70000000ULL;
-        constexpr std::uint64_t tls_address = 0x71000000ULL;
+        constexpr std::array<std::uint64_t, 8> tls_candidates{
+            0x71000000ULL, 0x72000000ULL, 0x73000000ULL, 0x74000000ULL,
+            0x75000000ULL, 0x76000000ULL, 0x60000000ULL, 0x61000000ULL
+        };
         constexpr std::size_t page_size = 4096;
 
         if (!memory.map(code_address, page_size,
@@ -88,8 +91,14 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         GuestTlsBlock tls_block;
         if (!tls_allocator.allocate(tls_block)) return GuestEntryProbeStatus::TlsAllocationFailed;
         GuestTlsMapping tls_mapping;
-        if (!GuestTlsMapping::map(memory, tls_address, tls_block, tls_mapping))
-            return GuestEntryProbeStatus::TlsMappingFailed;
+        bool tls_mapped = false;
+        for (const auto candidate : tls_candidates) {
+            if (GuestTlsMapping::map(memory, candidate, tls_block, tls_mapping)) {
+                tls_mapped = true;
+                break;
+            }
+        }
+        if (!tls_mapped) return GuestEntryProbeStatus::TlsMappingFailed;
 
         GuestStack stack;
         if (!GuestStack::map(memory, stack_address, page_size, stack))
