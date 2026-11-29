@@ -35,8 +35,9 @@ Requires Android SDK 35 and NDK 27.2.12479018 (Gradle can install the configured
 ## Roadmap
 
 1. Android/JNI foundation and tested memory ledger.
-2. Guest virtual address space, allocation lifetime, and synchronization primitives.
-3. ARM64 guest execution and ABI/exception model.
+2. Initial guest virtual memory regions, permissions, bounds checks, and allocation accounting.
+3. Initial ARM64 interpreter subset (MOVZ, ADD/SUB immediate, B, RET, NOP, SVC and BRK); not a complete CPU implementation.
+4. Expand ARM64 instruction coverage, ABI, exceptions, and context switching.
 4. Horizon kernel and service interfaces.
 5. NVN command stream and Maxwell GPU state model.
 6. Maxwell shader translation and Vulkan resource/pipeline backend.
