@@ -59,7 +59,7 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
-    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. A controlled AArch64 guest entry/return diagnostic exists for a fixed test stub only. A validated guest execution exit-state protocol model (prepare/run/suspend/resume/exit/fault) is implemented but does not perform context switching. General guest execution, guest-phase signal recovery, symbol-based relocations, and syscall bridges: not enabled.";
+    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. A controlled AArch64 guest function-call diagnostic now captures x0-x17 and x19-x30 plus all 128 bits of v0-v31 on return, captures guest SP/TPIDR_EL0/FPCR/FPSR/NZCV, and restores host callee-saved GPRs, d8-d15, SP, x18, TPIDR_EL0, FPCR and FPSR. x18 remains the Android-reserved private host-frame register, x16 is the IP0 entry target, and x30 is the return link; this is a trusted fixed-function roundtrip, not a resumable arbitrary guest context switch. A validated guest execution exit-state protocol model is implemented but does not perform context switching. General guest execution, guest-phase fault recovery, symbol-based relocations, and syscall bridges: not enabled.";
     return env->NewStringUTF(status);
 }
 
