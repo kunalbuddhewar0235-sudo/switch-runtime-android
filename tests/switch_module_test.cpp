@@ -46,17 +46,26 @@ int main() {
     assert(!switchruntime::inspect_switch_module(future_nso.data(), future_nso.size()).valid);
     auto mod0_nso = nso;
     mod0_nso.resize(0x220, 0);
-    put32(mod0_nso, 0x18, 0x30); // Text must contain the complete 0x1C-byte MOD0 header.
+    put32(mod0_nso, 0x18, 0x50); // Text contains MOD0 and LNY extension records.
     put32(mod0_nso, 0x20, 0x130);
     put32(mod0_nso, 0x30, 0x150);
-    put32(mod0_nso, 0x38, 0x80);
-    put32(mod0_nso, 0x60, 0x30);
+    put32(mod0_nso, 0x38, 0x1000);
+    put32(mod0_nso, 0x60, 0x50);
     put32(mod0_nso, 0x68, 0x80);
     put32(mod0_nso, 0x104, 0x10);
     std::memcpy(mod0_nso.data() + 0x110, "MOD0", 4);
     put32(mod0_nso, 0x114, 0x1FF0); // .dynamic at guest VA 0x2000
-    put32(mod0_nso, 0x118, 0x2070); // BSS starts at 0x2080
-    put32(mod0_nso, 0x11C, 0x3070); // BSS ends at 0x3080
+    put32(mod0_nso, 0x118, 0x2FF0); // BSS starts at 0x3000
+    put32(mod0_nso, 0x11C, 0x3FF0); // BSS ends at 0x4000
+    put32(mod0_nso, 0x12C, 0x30594E4C); // LNY0
+    put32(mod0_nso, 0x130, 0x1FF0); // GOT starts at 0x2000
+    put32(mod0_nso, 0x134, 0x2020); // GOT ends at 0x2030
+    put32(mod0_nso, 0x138, 0x31594E4C); // LNY1
+    put32(mod0_nso, 0x13C, 0x1FF0); // RELRO starts at 0x2000
+    put32(mod0_nso, 0x140, 0x2FF0); // RELRO ends at 0x3000
+    put32(mod0_nso, 0x144, 0x32594E4C); // LNY2
+    put32(mod0_nso, 0x148, 1);
+    put32(mod0_nso, 0x14C, 0);
     put64(mod0_nso, 0x150, 7);      // DT_RELA
     put64(mod0_nso, 0x158, 0x2040);
     put64(mod0_nso, 0x160, 8);      // DT_RELASZ
@@ -77,7 +86,10 @@ int main() {
     assert(mod_info.valid);
     assert(mod_info.mod0_address == 0x10);
     assert(mod_info.dynamic_address == 0x2000);
-    assert(mod_info.bss_start == 0x2080 && mod_info.bss_end == 0x3080);
+    assert(mod_info.bss_start == 0x3000 && mod_info.bss_end == 0x4000);
+    assert(mod_info.has_lny0 && mod_info.has_lny1);
+    assert(mod_info.got_start == 0x2000 && mod_info.got_end == 0x2030);
+    assert(mod_info.relro_start == 0x2000 && mod_info.relro_end == 0x3000);
     assert(mod_info.relocations.size() == 1);
     assert(mod_info.relocations[0].target == 0x2060);
     assert(mod_info.relocations[0].type == 1027);
@@ -90,6 +102,7 @@ int main() {
         assert(switchruntime::map_switch_module(
             mod_image, relocated_memory, relocated_mapping, load_bias));
         assert(relocated_mapping.segment_address(2) == load_bias + 0x2000);
+        assert(!relocated_memory.write(load_bias + 0x2060, "RELRO", 5));
         std::uint64_t relocated_value = 0;
         assert(relocated_memory.read(load_bias + 0x2060,
                                     &relocated_value, sizeof(relocated_value)));
@@ -111,6 +124,22 @@ int main() {
         assert(mod_ledger.snapshot().guest_used_bytes == 0);
     }
     metadata_target_image.release_materialized_segments();
+
+    auto partial_lny = mod0_nso;
+    put32(partial_lny, 0x138, 0);
+    auto partial_lny_image = switchruntime::load_switch_module(
+        partial_lny.data(), partial_lny.size(), mod_ledger);
+    assert(partial_lny_image.info.valid);
+    assert(!switchruntime::inspect_switch_module_dynamic(partial_lny_image).valid);
+    partial_lny_image.release_materialized_segments();
+
+    auto bad_relro = mod0_nso;
+    put32(bad_relro, 0x140, 0x2FEF);
+    auto bad_relro_image = switchruntime::load_switch_module(
+        bad_relro.data(), bad_relro.size(), mod_ledger);
+    assert(bad_relro_image.info.valid);
+    assert(!switchruntime::inspect_switch_module_dynamic(bad_relro_image).valid);
+    bad_relro_image.release_materialized_segments();
 
     auto plt_nso = mod0_nso;
     put64(plt_nso, 0x150, 23); // DT_JMPREL: PLT relocation table unsupported.
