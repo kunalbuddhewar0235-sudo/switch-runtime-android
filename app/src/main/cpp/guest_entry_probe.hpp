@@ -2,8 +2,9 @@
 
 namespace switchruntime {
 
-// Runs only a fixed, runtime-generated AArch64 test stub on the dedicated
-// worker. It does not enable general guest execution or recover guest faults.
+// Runs fixed, runtime-generated AArch64 stubs on the dedicated worker.
+// Exercises cooperative yield/resume, one rewritten SVC dispatch, and one
+// synchronous fault exit. It does not enable general Switch module execution.
 // Zero means PASS; nonzero values identify the first failed stage.
 enum class GuestEntryProbeStatus : unsigned {
     Pass = 0,
