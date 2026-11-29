@@ -386,6 +386,35 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         out.error = "MOD0 relative offset overflows image address";
         return out;
     }
+    if (image.segments[0].size() - mod0_delta >= 0x34) {
+        const bool lny0 = read_u32(mod0 + 0x1C) == 0x30594E4CU;
+        const bool lny1 = read_u32(mod0 + 0x28) == 0x31594E4CU;
+        out.has_lny0 = lny0;
+        out.has_lny1 = lny1;
+        if (lny0 != lny1) {
+            out.error = "MOD0 has an incomplete LNY0/LNY1 extension pair";
+            return out;
+        }
+        if (lny0) {
+            if (!resolve(signed_word(mod0 + 0x20), out.got_start) ||
+                !resolve(signed_word(mod0 + 0x24), out.got_end) ||
+                !resolve(signed_word(mod0 + 0x2C), out.relro_start) ||
+                !resolve(signed_word(mod0 + 0x30), out.relro_end)) {
+                out.error = "LNY extension contains overflowing offsets";
+                return out;
+            }
+            const auto& data = image.info.segments[2];
+            const std::uint64_t data_end = data.memory_offset + data.memory_size;
+            if (out.got_end < out.got_start || out.relro_end < out.relro_start ||
+                out.got_start < data.memory_offset || out.got_end > data_end ||
+                out.relro_start < data.memory_offset || out.relro_end > data_end ||
+                (out.relro_start & 0xFFFU) != 0 ||
+                (out.relro_end & 0xFFFU) != 0) {
+                out.error = "LNY GOT or RELRO range is outside data or not page-aligned";
+                return out;
+            }
+        }
+    }
     const auto& data_segment = image.info.segments[2];
     const std::uint64_t data_end = data_segment.memory_offset + data_segment.memory_size;
     const std::uint64_t bss_limit = data_end + image.info.bss_size;
@@ -776,6 +805,23 @@ bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
             mapping.reset();
             return false;
         }
+    }
+    // Relocations are complete: finalize page-aligned RELRO as read-only.
+    try {
+        const auto dynamic = inspect_switch_module_dynamic(image);
+        if (dynamic.has_lny0 && dynamic.has_lny1) {
+            for (std::uint64_t page = dynamic.relro_start;
+                 page < dynamic.relro_end; page += page_size) {
+                if (page > std::numeric_limits<std::uint64_t>::max() - load_bias ||
+                    !memory.protect_page(load_bias + page, GuestPermission::Read)) {
+                    mapping.reset();
+                    return false;
+                }
+            }
+        }
+    } catch (const std::bad_alloc&) {
+        mapping.reset();
+        return false;
     }
     return true;
 }
