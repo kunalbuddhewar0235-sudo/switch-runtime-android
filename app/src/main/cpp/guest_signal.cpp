@@ -51,9 +51,10 @@ bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept
     while (cursor + sizeof(Aarch64ContextHeader) <= end) {
         const auto* header = reinterpret_cast<const Aarch64ContextHeader*>(cursor);
         if (header->magic == 0 && header->size == 0) break;
+        const auto remaining = static_cast<std::size_t>(end - cursor);
         if (header->size < sizeof(Aarch64ContextHeader) ||
             (header->size & 15U) != 0 ||
-            cursor + header->size > end)
+            header->size > remaining)
             return false;
         if (header->magic == kEsrContextMagic &&
             header->size >= sizeof(Aarch64EsrContext)) {
