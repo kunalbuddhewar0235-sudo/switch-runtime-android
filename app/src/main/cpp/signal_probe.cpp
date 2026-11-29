@@ -67,9 +67,13 @@ bool run_host_signal_probe() noexcept {
 
     struct sigaction old_action{};
     struct sigaction test_action{};
+    sigset_t old_mask{};
+    sigset_t test_mask{};
     bool stack_installed = false;
     bool action_installed = false;
+    bool mask_saved = false;
     bool success = false;
+    constexpr int kProbeSignal = SIGUSR2;
 
     if (::sigaltstack(nullptr, &old_stack) != 0) goto cleanup;
     if (::sigaltstack(&test_stack, nullptr) != 0) goto cleanup;
@@ -86,15 +90,25 @@ bool run_host_signal_probe() noexcept {
     test_action.sa_sigaction = host_signal_probe_handler;
     test_action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
     ::sigemptyset(&test_action.sa_mask);
-    if (::sigaction(SIGUSR1, &test_action, &old_action) != 0) goto cleanup;
+    if (::sigaction(kProbeSignal, &test_action, &old_action) != 0) goto cleanup;
     action_installed = true;
 
-    if (::pthread_kill(::pthread_self(), SIGUSR1) != 0) goto cleanup;
+    // Worker threads inherit the creator's signal mask. Temporarily unblock
+    // only this self-directed diagnostic signal so delivery is synchronous.
+    if (::pthread_sigmask(SIG_SETMASK, nullptr, &old_mask) != 0) goto cleanup;
+    mask_saved = true;
+    ::sigemptyset(&test_mask);
+    ::sigaddset(&test_mask, kProbeSignal);
+    if (::pthread_sigmask(SIG_UNBLOCK, &test_mask, nullptr) != 0) goto cleanup;
+
+    if (::pthread_kill(::pthread_self(), kProbeSignal) != 0) goto cleanup;
     success = g_signal_seen == 1 && g_alt_stack_seen == 1 &&
               g_host_tp_seen == 1;
 
 cleanup:
-    if (action_installed && ::sigaction(SIGUSR1, &old_action, nullptr) != 0)
+    if (action_installed && ::sigaction(kProbeSignal, &old_action, nullptr) != 0)
+        success = false;
+    if (mask_saved && ::pthread_sigmask(SIG_SETMASK, &old_mask, nullptr) != 0)
         success = false;
     if (stack_installed && ::sigaltstack(&old_stack, nullptr) != 0)
         success = false;
