@@ -54,9 +54,9 @@ AArch64 SVC executes a Linux syscall on Android; it does not automatically retur
 
 ## Implementation order and gates
 
-1. Fix and test TLS image placement using PT_TLS.p_align, including empty PT_TLS. Implemented in this change.
-2. Add C++/assembly ABI layout definitions and compile-time offset checks. No guest entry yet.
-3. Add an AArch64-only assembly leaf-function call/return test that does not touch TLS or issue SVC; host CI must also compile all C++ tests.
+1. Fix and test TLS image placement using PT_TLS.p_align, including empty PT_TLS. Implemented and covered by native tests.
+2. Define the host AAPCS64 callee-saved snapshot layout with C++ compile-time offset/size checks. Implemented in `aarch64_host_boundary.hpp` and compiled by CI.
+3. Add an AArch64-only assembly host boundary probe that snapshots x19-x29, x30, SP and d8-d15, calls a `noexcept` callback on the unchanged host stack, then restores the caller state. Implemented in `aarch64_boundary.S` and included only for `arm64-v8a` Android builds. This is an ABI smoke boundary, not a guest context switch; on-device execution of the probe remains pending.
 4. Add dedicated pthread worker lifecycle, cancellation/join rules, and worker-owned host TP snapshot.
 5. Prototype signal trampoline on Android: synchronous SIGSEGV/SIGBUS and asynchronous signal delivery while guest TP is active. Do not proceed if host TLS cannot be restored reliably.
 6. Add TLS-aware guest entry/return with register preservation and tests for guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
