@@ -53,6 +53,7 @@ int main() {
     // RX (union), while the second page remains read-only and non-executable.
     auto overlapping = image;
     overlapping.has_tls_segment = false;
+    overlapping.load_segments[0].memory_size = 0x800;
     overlapping.load_segments.push_back({0x800, 4096, 0, 16, 4096, 4}); // PF_R
     switchruntime::MemoryLedger overlap_ledger(16384, 8192);
     switchruntime::GuestMemory overlap_memory(overlap_ledger);
