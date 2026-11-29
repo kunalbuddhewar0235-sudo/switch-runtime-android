@@ -59,12 +59,17 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
         result.declared_file_size = size;
         for (std::size_t i = 0; i < 3; ++i) {
             const std::size_t base = 0x10 + i * 0x10;
+            const auto decompressed_size = read_u32(h + base + 8);
+            const bool compressed = (result.flags & (1U << i)) != 0;
+            const auto stored_size = read_u32(h + 0x60 + i * 4);
             result.segments[i] = {
                 read_u32(h + base),
-                read_u32(h + 0x60 + i * 4),
+                compressed ? stored_size : decompressed_size,
                 read_u32(h + base + 4),
-                read_u32(h + base + 8)
+                decompressed_size
             };
+            if (compressed && stored_size == 0)
+                return fail(result, "Compressed NSO segment has zero stored size");
         }
         std::memcpy(result.build_id.data(), h + 0x40, result.build_id.size());
         result.bss_size = read_u32(h + 0x3C);
@@ -78,7 +83,7 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
             result.segments[i] = {
                 read_u32(h + base),
                 read_u32(h + base + 4),
-                0,
+                read_u32(h + base),
                 read_u32(h + base + 4)
             };
         }
