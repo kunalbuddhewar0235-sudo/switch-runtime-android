@@ -294,6 +294,127 @@ SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
 }
 
 
+SwitchModuleDynamicInfo inspect_switch_module_dynamic(
+    const SwitchModuleImage& image) noexcept {
+    SwitchModuleDynamicInfo out;
+    if (!image.info.valid || image.segments[0].size() < 8) {
+        out.error = "Module text is unavailable or truncated";
+        return out;
+    }
+    const auto& text = image.info.segments[0];
+    const std::uint32_t mod0_delta = read_u32(image.segments[0].data() + 4);
+    if (mod0_delta > image.segments[0].size() ||
+        image.segments[0].size() - mod0_delta < 0x1C) {
+        out.error = "MOD0 pointer is outside text segment";
+        return out;
+    }
+    const auto* mod0 = image.segments[0].data() + mod0_delta;
+    if (std::memcmp(mod0, "MOD0", 4) != 0) {
+        out.error = "MOD0 magic not found at text-relative pointer";
+        return out;
+    }
+    const auto signed_word = [](const std::uint8_t* p) noexcept {
+        return static_cast<std::int32_t>(read_u32(p));
+    };
+    const std::uint64_t base = text.memory_offset + mod0_delta;
+    const auto resolve = [base](std::int32_t delta, std::uint64_t& value) noexcept {
+        if (delta >= 0) {
+            const auto add = static_cast<std::uint64_t>(delta);
+            if (base > std::numeric_limits<std::uint64_t>::max() - add) return false;
+            value = base + add;
+        } else {
+            const auto sub = static_cast<std::uint64_t>(-(static_cast<std::int64_t>(delta)));
+            if (base < sub) return false;
+            value = base - sub;
+        }
+        return true;
+    };
+    out.mod0_address = base;
+    if (!resolve(signed_word(mod0 + 4), out.dynamic_address) ||
+        !resolve(signed_word(mod0 + 8), out.bss_start) ||
+        !resolve(signed_word(mod0 + 0xC), out.bss_end) ||
+        !resolve(signed_word(mod0 + 0x10), out.eh_frame_start) ||
+        !resolve(signed_word(mod0 + 0x14), out.eh_frame_end)) {
+        out.error = "MOD0 relative offset overflows image address";
+        return out;
+    }
+    if (out.bss_end < out.bss_start || out.eh_frame_end < out.eh_frame_start ||
+        out.bss_start < text.memory_offset ||
+        out.bss_end > image.info.segments[2].memory_offset +
+                      image.info.segments[2].memory_size + image.info.bss_size) {
+        out.error = "MOD0 BSS or exception range is inconsistent";
+        return out;
+    }
+
+    const auto locate = [&image](std::uint64_t address, std::size_t length,
+                                 const std::uint8_t*& ptr,
+                                 std::size_t& available) noexcept {
+        for (std::size_t i = 0; i < image.info.segments.size(); ++i) {
+            const auto& seg = image.info.segments[i];
+            if (address >= seg.memory_offset &&
+                address - seg.memory_offset <= seg.memory_size &&
+                length <= seg.memory_size - (address - seg.memory_offset)) {
+                const auto offset = static_cast<std::size_t>(address - seg.memory_offset);
+                ptr = image.segments[i].data() + offset;
+                available = static_cast<std::size_t>(seg.memory_size - offset);
+                return true;
+            }
+        }
+        return false;
+    };
+    const std::uint8_t* dynamic = nullptr;
+    std::size_t available = 0;
+    if (!locate(out.dynamic_address, 16, dynamic, available)) {
+        out.error = "MOD0 dynamic table is outside loaded file-backed segments";
+        return out;
+    }
+    bool terminated = false;
+    const std::size_t entries = std::min<std::size_t>(available / 16, 65536);
+    for (std::size_t i = 0; i < entries; ++i) {
+        const auto* entry = dynamic + i * 16;
+        const auto tag = static_cast<std::int64_t>(
+            static_cast<std::uint64_t>(read_u32(entry)) |
+            (static_cast<std::uint64_t>(read_u32(entry + 4)) << 32));
+        const auto value = static_cast<std::uint64_t>(read_u32(entry + 8)) |
+                           (static_cast<std::uint64_t>(read_u32(entry + 12)) << 32);
+        if (tag == 0) { terminated = true; break; }
+        switch (tag) {
+            case 7: out.rela_address = value; break;       // DT_RELA
+            case 8: out.rela_size = value; break;          // DT_RELASZ
+            case 35: out.relr_size = value; break;         // DT_RELRSZ
+            case 36: out.relr_address = value; break;      // DT_RELR
+            default: break;
+        }
+    }
+    if (!terminated) {
+        out.error = "MOD0 dynamic table has no bounded DT_NULL terminator";
+        return out;
+    }
+    if ((out.rela_address == 0) != (out.rela_size == 0) ||
+        (out.relr_address == 0) != (out.relr_size == 0) ||
+        (out.rela_size % 24) != 0 || (out.relr_size % 8) != 0) {
+        out.error = "Dynamic relocation table metadata is inconsistent";
+        return out;
+    }
+    const std::uint8_t* table = nullptr;
+    std::size_t table_available = 0;
+    if (out.rela_size != 0 &&
+        !locate(out.rela_address, static_cast<std::size_t>(out.rela_size),
+                table, table_available)) {
+        out.error = "DT_RELA table exceeds loaded segments";
+        return out;
+    }
+    if (out.relr_size != 0 &&
+        !locate(out.relr_address, static_cast<std::size_t>(out.relr_size),
+                table, table_available)) {
+        out.error = "DT_RELR table exceeds loaded segments";
+        return out;
+    }
+    out.valid = true;
+    return out;
+}
+
+
 SwitchModuleMapping::~SwitchModuleMapping() { reset(); }
 
 bool SwitchModuleMapping::active() const noexcept {
