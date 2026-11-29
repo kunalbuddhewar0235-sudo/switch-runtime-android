@@ -2,6 +2,7 @@
 
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <mutex>
@@ -29,6 +30,9 @@ public:
 
     bool running() const;
     bool is_worker_thread() const;
+    // Host TPIDR_EL0 captured by the worker while still in normal Bionic code.
+    // Zero on non-AArch64 hosts. This is diagnostic state, never a guest TP.
+    std::uint64_t host_thread_pointer() const;
 
 private:
     void run() noexcept;
@@ -36,11 +40,14 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable wake_;
     std::condition_variable idle_;
+    std::condition_variable ready_;
     std::deque<Task> tasks_;
     std::thread thread_;
     std::thread::id worker_id_{};
+    std::uint64_t host_thread_pointer_ = 0;
     std::size_t active_tasks_ = 0;
     bool started_ = false;
+    bool worker_ready_ = false;
     bool stopping_ = false;
 };
 
