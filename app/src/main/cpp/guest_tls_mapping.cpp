@@ -48,7 +48,7 @@ GuestTlsMapping& GuestTlsMapping::operator=(GuestTlsMapping&& other) noexcept {
 
 bool GuestTlsMapping::map(GuestMemory& memory, std::uint64_t guest_address,
                           const GuestTlsBlock& source, GuestTlsMapping& output) {
-    if (output.valid() || !source || source.size() == 0 || source.data() == nullptr)
+    if (output.valid() || !source || (source.size() != 0 && source.data() == nullptr))
         return false;
 
     const std::uint64_t alignment = std::max<std::uint64_t>(
@@ -58,8 +58,12 @@ bool GuestTlsMapping::map(GuestMemory& memory, std::uint64_t guest_address,
 
     // AArch64 Variant I: TP -> 16-byte TCB -> ABI padding -> static TLS.
     // PAD = (PT_TLS.p_vaddr - TCB_SIZE) modulo PT_TLS.p_align.
+    const std::uint64_t tls_alignment =
+        static_cast<std::uint64_t>(source.alignment());
+    if (tls_alignment == 0 || (tls_alignment & (tls_alignment - 1)) != 0)
+        return false;
     const std::uint64_t padding =
-        (source.virtual_address() - kAarch64TcbSize) & (alignment - 1);
+        (source.virtual_address() - kAarch64TcbSize) & (tls_alignment - 1);
     std::uint64_t tls_offset = 0;
     if (padding > std::numeric_limits<std::uint64_t>::max() - kAarch64TcbSize)
         return false;
@@ -100,7 +104,8 @@ bool GuestTlsMapping::map(GuestMemory& memory, std::uint64_t guest_address,
     const std::array<std::uint64_t, 2> tcb{dtv_address, 0};
     const std::array<std::uint64_t, 2> dtv{1, tls_address};
     if (!memory.write(guest_address, tcb.data(), sizeof(tcb)) ||
-        !memory.write(tls_address, source.data(), source.size()) ||
+        (source.size() != 0 &&
+         !memory.write(tls_address, source.data(), source.size())) ||
         !memory.write(dtv_address, dtv.data(), sizeof(dtv))) {
         memory.unmap(guest_address);
         return false;
