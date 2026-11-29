@@ -6,6 +6,7 @@
 #include "aarch64_host_boundary.hpp"
 #include "guest_worker.hpp"
 #include "signal_probe.hpp"
+#include "guest_entry_probe.hpp"
 #include <atomic>
 
 #include <string>
@@ -58,7 +59,7 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
-    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. Guest TPIDR_EL0 switching with host TLS restoration, symbol-based relocations, syscall bridges, signal-safe guest exit, and guest entry execution: not yet enabled.";
+    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. A controlled AArch64 guest entry/return diagnostic exists for a fixed test stub only. General guest execution, guest-phase signal recovery, symbol-based relocations, and syscall bridges: not enabled.";
     return env->NewStringUTF(status);
 }
 
@@ -175,11 +176,15 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
 #endif
         std::atomic<bool> signal_probe_ok{false};
         std::atomic<bool> guest_tp_signal_probe_ok{false};
-        const bool signal_task_posted = worker.post([&signal_probe_ok, &guest_tp_signal_probe_ok] {
+        std::atomic<bool> guest_entry_probe_ok{false};
+        const bool signal_task_posted = worker.post([&signal_probe_ok, &guest_tp_signal_probe_ok, &guest_entry_probe_ok] {
             signal_probe_ok.store(switchruntime::run_host_signal_probe(),
                                   std::memory_order_release);
             guest_tp_signal_probe_ok.store(
                 switchruntime::run_guest_tp_signal_probe(),
+                std::memory_order_release);
+            guest_entry_probe_ok.store(
+                switchruntime::run_guest_entry_roundtrip_probe(),
                 std::memory_order_release);
         });
         if (signal_task_posted) {
@@ -191,12 +196,17 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
             report += guest_tp_signal_probe_ok.load(std::memory_order_acquire)
                 ? "AArch64 guest-TP signal trampoline roundtrip: PASS. "
                 : "AArch64 guest-TP signal trampoline roundtrip: FAIL. ";
+            report += guest_entry_probe_ok.load(std::memory_order_acquire)
+                ? "Controlled AArch64 guest entry/return probe: PASS (test stub returned 42; general guest execution remains disabled). "
+                : "Controlled AArch64 guest entry/return probe: FAIL or unavailable. ";
 #else
             report += "AArch64 guest-TP signal trampoline roundtrip: SKIPPED (non-AArch64). ";
+            report += "Controlled AArch64 guest entry/return probe: SKIPPED (non-AArch64). ";
 #endif
         } else {
             report += "Host SIGUSR2 alternate-stack/host-TLS probe: SKIPPED (worker queue). ";
             report += "AArch64 guest-TP signal trampoline roundtrip: SKIPPED (worker queue). ";
+            report += "Controlled AArch64 guest entry/return probe: SKIPPED (worker queue). ";
         }
         worker.stop();
     } else {
