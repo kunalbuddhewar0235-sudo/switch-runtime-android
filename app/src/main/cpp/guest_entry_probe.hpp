@@ -26,7 +26,9 @@ enum class GuestEntryProbeStatus : unsigned {
     GuestGeneralRegisterMismatch = 17,
     GuestSimdRegisterMismatch = 18,
     GuestFpStateMismatch = 19,
-    GuestStackPointerMismatch = 20
+    GuestStackPointerMismatch = 20,
+    GuestSignalHandlerInstallFailed = 21,
+    GuestYieldTrapMismatch = 22
 };
 
 GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept;
