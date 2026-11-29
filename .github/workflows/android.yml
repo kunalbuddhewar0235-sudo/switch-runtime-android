@@ -17,6 +17,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Test native memory ledger
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/memory_ledger_test.cpp app/src/main/cpp/memory_ledger.cpp -o memory-ledger-test
+          ./memory-ledger-test
       - uses: android-actions/setup-android@v3
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
