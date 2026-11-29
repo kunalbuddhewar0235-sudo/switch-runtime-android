@@ -26,6 +26,7 @@ public:
     bool valid() const noexcept { return memory_ != nullptr; }
     std::uint64_t address() const noexcept { return address_; }
     std::size_t size() const noexcept { return logical_size_; }
+    std::uint64_t tls_address() const noexcept { return tls_address_; }
     void reset() noexcept;
 
 private:
