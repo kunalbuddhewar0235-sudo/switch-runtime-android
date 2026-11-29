@@ -169,6 +169,20 @@ bool GuestMemory::fetch_u32(std::uint64_t address, std::uint32_t& instruction) c
     return true;
 }
 
+bool GuestMemory::check_access(std::uint64_t address, std::size_t size,
+                               GuestPermission required) const {
+    if (required == GuestPermission::None) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = regions_.upper_bound(address);
+    if (it == regions_.begin()) return false;
+    --it;
+    const auto offset = address - it->first;
+    if (offset > it->second.size ||
+        size > it->second.size - static_cast<std::size_t>(offset)) return false;
+    return range_has_permission(it->second.page_permissions,
+                                static_cast<std::size_t>(offset), size, required);
+}
+
 std::size_t GuestMemory::region_count() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return regions_.size();
