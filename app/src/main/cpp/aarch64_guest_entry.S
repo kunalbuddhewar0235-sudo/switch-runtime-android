@@ -94,6 +94,7 @@ switchruntime_aarch64_guest_entry_probe:
     mov     sp, x18
     ldr     x9, [sp, #192]
     str     x0, [x9, #0]              // retain guest return value in context.x0
+    str     x1, [x9, #8]              // test-only capture of guest TP readback
     str     x0, [sp, #200]
 
     // Restore host TLS before any C/C++ instruction can execute.
