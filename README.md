@@ -27,7 +27,7 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 - Host-backed guest buffer region manager with bounds and permission checks.
 - Host ABI diagnostics (architecture, pointer width, page size).
 - Bounded ELF64/AArch64 image validation: header and program-header bounds, load-segment ranges, alignment, entry-point checks, and writable-executable segment rejection.
-- Guest PT_LOAD segment mapping into the guest memory manager, with one bulk copy per file-backed segment, zero-filled BSS, temporary non-executable write access during initialization, final per-segment permissions, and rollback on failure.
+- Guest PT_LOAD segment mapping into the guest memory manager, with one bulk copy per file-backed segment, zero-filled BSS, merged page mappings for shared PT_LOAD pages, temporary non-executable write access during initialization, unioned per-page permissions with W^X enforcement, and rollback on failure.
 - A bounded dynamic RELA parser and AArch64 `R_AARCH64_RELATIVE` relocation application before final memory protection. Unsupported symbol-based, REL, and PLT relocations are rejected rather than guessed.
 - PT_TLS metadata validation and a reusable zero-filled TLS initialization template, including file-backed initialization bytes and alignment metadata. Per-thread block allocation and guest thread-pointer setup are not implemented; Android's thread pointer is never changed.
 - Vulkan instance initialization, physical-device discovery, graphics/compute queue inspection, and a smoke test that creates a logical device and retrieves its graphics queue. The test device is released afterward; persistent rendering resources are not implemented.
