@@ -35,6 +35,12 @@ struct SwitchModuleDynamicInfo {
     std::uint64_t bss_end = 0;
     std::uint64_t eh_frame_start = 0;
     std::uint64_t eh_frame_end = 0;
+    bool has_lny0 = false;
+    bool has_lny1 = false;
+    std::uint64_t got_start = 0;
+    std::uint64_t got_end = 0;
+    std::uint64_t relro_start = 0;
+    std::uint64_t relro_end = 0;
     std::uint64_t rela_address = 0;
     std::uint64_t rela_size = 0;
     std::uint64_t relr_address = 0;
