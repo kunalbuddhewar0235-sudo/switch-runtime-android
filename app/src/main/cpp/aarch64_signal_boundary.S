@@ -20,7 +20,10 @@ switchruntime_aarch64_signal_roundtrip:
     mov     x2, x4
     mov     x8, #131              // __NR_tgkill on AArch64 Linux
     svc     #0
-    // rt_sigreturn restores the interrupted user registers, not TPIDR_EL0.
+    // Observe TPIDR_EL0 at the first instruction after rt_sigreturn.
+    mrs     x9, tpidr_el0
+    adrp    x10, switchruntime_signal_probe_returned_tp
+    str     x9, [x10, :lo12:switchruntime_signal_probe_returned_tp]
     // Restore host TP immediately before returning to C++.
     msr     tpidr_el0, x19
 
