@@ -278,21 +278,22 @@ int main() {
     {
         switchruntime::GuestMemory guest_memory(ledger);
         switchruntime::SwitchModuleMapping mapping;
+        constexpr std::uint64_t module_base = 0x40000000ULL;
         assert(switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
         assert(mapping.active());
-        assert(mapping.segment_address(0) == 0);
+        assert(mapping.segment_address(0) == module_base);
         assert(ledger.snapshot().guest_used_bytes == 4 * 4096);
         assert(loaded_nso.staging_bytes() == 72);
         assert(ledger.snapshot().total_used_bytes == 4 * 4096 + 72);
         std::array<std::uint8_t, 8> text_bytes{};
-        assert(guest_memory.read(0, text_bytes.data(), text_bytes.size()));
+        assert(guest_memory.read(module_base, text_bytes.data(), text_bytes.size()));
         assert(std::memcmp(text_bytes.data(), "TEST", 4) == 0);
-        assert(!guest_memory.write(0, "FAIL", 4)); // RX text is not writable.
-        assert(guest_memory.write(0x2000, "DATA", 4));
+        assert(!guest_memory.write(module_base, "FAIL", 4)); // RX text is not writable.
+        assert(guest_memory.write(module_base + 0x2000, "DATA", 4));
         std::array<std::uint8_t, 4> bss_bytes{1, 1, 1, 1};
-        assert(guest_memory.read(0x2020, bss_bytes.data(), bss_bytes.size()));
+        assert(guest_memory.read(module_base + 0x2020, bss_bytes.data(), bss_bytes.size()));
         assert((bss_bytes == std::array<std::uint8_t, 4>{0, 0, 0, 0}));
-        assert(guest_memory.write(0x2020, "BSS!", 4));
+        assert(guest_memory.write(module_base + 0x2020, "BSS!", 4));
         assert(!switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
         loaded_nso.release_materialized_segments();
         assert(loaded_nso.staging_bytes() == 0);
