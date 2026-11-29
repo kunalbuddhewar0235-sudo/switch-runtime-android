@@ -28,6 +28,7 @@ struct SwitchModuleRelocation {
 
 struct SwitchModuleDynamicInfo {
     bool valid = false;
+    bool present = false;
     std::uint64_t mod0_address = 0;
     std::uint64_t dynamic_address = 0;
     std::uint64_t bss_start = 0;
@@ -101,12 +102,14 @@ private:
     GuestMemory* memory_ = nullptr;
     std::array<std::uint64_t, 3> addresses_{};
     std::array<bool, 3> mapped_{};
+    std::uint64_t load_bias_ = 0;
 };
 
 // Maps all three segments transactionally. Guest addresses must be page-aligned;
 // temporary RW mappings are populated, then reduced to segment permissions.
 bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
-                       SwitchModuleMapping& mapping) noexcept;
+                       SwitchModuleMapping& mapping,
+                       std::uint64_t load_bias = 0) noexcept;
 
 // Parses and materializes each segment. Compressed NSO segments use the
 // bounded raw-LZ4 block decoder; uncompressed NSO and NRO segments are copied.
