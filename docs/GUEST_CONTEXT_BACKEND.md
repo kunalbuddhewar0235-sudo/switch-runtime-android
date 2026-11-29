@@ -161,3 +161,62 @@ The general guest execution gate remains closed. The next backend stage must
 provide an explicit resumable yield/exit protocol, synchronous fault landing,
 signal-safe host/guest TP transitions, and tests on the target device before
 any arbitrary guest PC is admitted.
+
+
+## Stage 5: cooperative traps, SVC dispatch and synchronous fault exit
+
+The context ABI is now version 2. The register prefix and all Stage 4 assembly
+offsets are unchanged; a structured `GuestTrapRecord` is appended after the
+versioned context fields.
+
+The controlled entry path now uses a saved guest LR and an indirect branch to
+the saved guest PC. The guest LR is initialized to the host return trampoline
+for a fresh top-level context and preserved across later cooperative resumes.
+The documented AAPCS64 entry scratch is x16/IP0. x18 remains reserved by the
+Android platform ABI and temporarily carries the private host-frame pointer.
+A guest must not read or modify x18.
+
+An AArch64 signal wrapper is installed only around a controlled run. It uses
+an alternate signal stack and handles SIGTRAP, SIGSEGV, SIGBUS, SIGILL and
+SIGFPE. On the active guest worker it switches TPIDR_EL0 back to the saved
+host value before invoking the bounded dispatcher. It then restores the guest
+TP before returning to the kernel, edits the saved signal context to enter the
+common assembly return trampoline, and lets the trampoline restore host SP,
+callee-saved registers, TLS and FP state. A lock-free active-frame marker
+distinguishes guest signals from signals delivered to other host threads;
+non-guest signals are passed to the previous action. The guard is process-wide
+and serialized; it must not overlap another guest run or a signal-action
+reconfiguration by unrelated runtime code.
+
+BRK #0x7fff is the cooperative yield trap. A rewritten SVC instruction uses
+BRK #0x8000|imm, preserving the 15-bit SVC immediate as the service number.
+The C++ run loop returns on yield, dispatches registered services on the host
+side, resumes after the trap, and returns a structured synchronous-fault
+record for the handled fault classes. Unknown services currently return
+`-ENOSYS`. A bounded handler table prevents unbounded service registration.
+
+The SVC rewriter is intentionally restricted to caller-supplied
+instruction-only ranges. It is **not** applied blindly to PT_LOAD segments:
+AArch64 executable segments can contain literal pools or embedded data, and
+rewriting a word that merely resembles an SVC instruction would corrupt the
+module. A production loader needs instruction-boundary-aware translation or
+validated executable-section metadata before enabling this automatically.
+
+### Stage 5 validation and limits
+
+The device diagnostic now exercises three repeated register-pattern
+yield/resume roundtrips, a rewritten SVC #0x12 dispatched to a test host
+handler, and a deliberate null data load to verify synchronous fault return.
+The Android CI workflow compiles and links the ARM64 implementation and runs
+host-side ABI/SVC/runtime gating tests. CI does not execute AArch64 guest code;
+the expanded diagnostic must be run on the actual Android target.
+
+This stage is a cooperative trap backend, **not** a general resumable
+arbitrary-PC context switch. x16 is the documented IP0 scratch at each entry;
+guest execution must reach an explicit BRK/SVC boundary or return normally.
+Asynchronous signals are blocked during the run. It does not yet implement
+Nintendo Switch kernel SVC handlers, handle all kernel object/thread APIs,
+translate every executable range, or prove compatibility with retail games.
+General Switch module execution remains disabled pending target-device tests,
+instruction-aware SVC rewriting, a real Switch service implementation, and
+a user-supplied legally obtained homebrew test executable.
