@@ -26,12 +26,14 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 - 5 GiB application accounting ceiling with 4 GiB guest sub-budget; this is not a kernel RAM reservation.
 - Host-backed guest buffer region manager with bounds and permission checks.
 - Host ABI diagnostics (architecture, pointer width, page size).
+- Bounded ELF64/AArch64 image validation: header and program-header bounds, load-segment ranges, alignment, entry-point checks, and writable-executable segment rejection. This is validation only; it does not map or execute guest code.
 - Vulkan instance initialization, physical-device discovery, graphics/compute queue inspection, and a smoke test that creates a logical device and retrieves its graphics queue. The test device is released afterward; persistent rendering resources are not implemented.
 - The Vulkan probe does not yet create a rendering device, surface, swapchain, or execute translated shaders.
 
 ## Not implemented yet
 
-- Native guest ELF loader/entry bridge, relocations, TLS, exception and syscall compatibility.
+- Full guest module loading and execution: segment mapping/protection, relocations, TLS, exception and syscall compatibility.
+- Nintendo Switch NSO/NRO/KIP container parsing and module loading. Standard ELF validation is an engineering foundation, not a Switch game/package loader.
 - Targeted CPU/ABI translation for demonstrated incompatibilities.
 - NVN command decoding and Maxwell shader translation.
 - Vulkan logical-device/resource/pipeline execution and presentation.
