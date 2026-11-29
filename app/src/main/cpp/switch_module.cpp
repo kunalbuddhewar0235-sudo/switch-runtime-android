@@ -185,11 +185,55 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
 }
 
 
+SwitchModuleImage::~SwitchModuleImage() { release_materialized_segments(); }
+
+SwitchModuleImage::SwitchModuleImage(SwitchModuleImage&& other) noexcept
+    : info(std::move(other.info)), segments(std::move(other.segments)),
+      ledger_(other.ledger_), staging_bytes_(other.staging_bytes_) {
+    other.ledger_ = nullptr;
+    other.staging_bytes_ = 0;
+}
+
+SwitchModuleImage& SwitchModuleImage::operator=(SwitchModuleImage&& other) noexcept {
+    if (this == &other) return *this;
+    release_materialized_segments();
+    info = std::move(other.info);
+    segments = std::move(other.segments);
+    ledger_ = other.ledger_;
+    staging_bytes_ = other.staging_bytes_;
+    other.ledger_ = nullptr;
+    other.staging_bytes_ = 0;
+    return *this;
+}
+
+void SwitchModuleImage::release_materialized_segments() noexcept {
+    for (auto& segment : segments) std::vector<std::uint8_t>().swap(segment);
+    if (ledger_ != nullptr && staging_bytes_ != 0)
+        ledger_->release_runtime(staging_bytes_);
+    ledger_ = nullptr;
+    staging_bytes_ = 0;
+}
+
 SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
-                                     std::size_t size) noexcept {
+                                     std::size_t size,
+                                     MemoryLedger& ledger) noexcept {
     SwitchModuleImage image;
     image.info = inspect_switch_module(bytes, size);
     if (!image.info.valid) return image;
+    std::uint64_t required_bytes = 0;
+    for (const auto& segment : image.info.segments) {
+        if (segment.memory_size > std::numeric_limits<std::uint64_t>::max() - required_bytes) {
+            image.info = fail(std::move(image.info), "Module staging size overflows");
+            return image;
+        }
+        required_bytes += segment.memory_size;
+    }
+    if (!ledger.reserve_runtime(required_bytes)) {
+        image.info = fail(std::move(image.info), "Application memory budget exceeded");
+        return image;
+    }
+    image.ledger_ = &ledger;
+    image.staging_bytes_ = required_bytes;
     try {
         for (std::size_t i = 0; i < image.info.segments.size(); ++i) {
             const auto& segment = image.info.segments[i];
@@ -214,7 +258,7 @@ SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
         }
     } catch (const std::bad_alloc&) {
         image.info = fail(std::move(image.info), "Insufficient memory for module segments");
-        for (auto& output : image.segments) output.clear();
+        image.release_materialized_segments();
     }
     return image;
 }
