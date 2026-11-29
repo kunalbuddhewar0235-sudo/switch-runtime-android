@@ -1,0 +1,77 @@
+# AArch64 guest execution backend: architecture decision
+
+## Decision
+
+Use a dedicated Android-created guest worker pthread, with a small AArch64 assembly entry/return boundary. Keep Android/Bionic calls on host-side threads and only enter guest code on the worker while the worker is in a tightly controlled guest phase. Do not change TPIDR_EL0 on the UI thread or on a thread that continues to call Android/Bionic.
+
+The backend remains disabled until the TLS and signal requirements below have executable tests on the target Android device.
+
+## Alternatives considered
+
+### A. Switch TPIDR_EL0 on an ordinary application thread
+
+Rejected. Android Bionic owns a nontrivial thread-pointer layout, including stack-guard and sanitizer/runtime slots. Its own documentation warns that common ELF TLS variants conflict with Bionic's layout. A guest TP value cannot safely replace Bionic's TP while C++, libc, JNI, logging, allocation, or a normal signal handler may execute.
+
+### B. Dedicated guest pthread plus assembly boundary
+
+Selected as the native-first target. Android creates and joins the pthread using public pthread APIs. The worker captures its host TPIDR_EL0 while still in normal Bionic execution. AArch64 assembly saves the host callee-saved register state and stack, loads guest state, and transfers to a guest entry trampoline. Guest return/yield restores the host state before returning to C++.
+
+This does not make arbitrary guest SVC instructions safe. It only solves the CPU entry/return boundary. The worker must not call Bionic, JNI, C++ runtime services, allocators, or logging while guest TPIDR_EL0 is installed.
+
+### C. Translate all guest TLS and system instructions
+
+Rejected as the default. It avoids changing TPIDR_EL0 but requires instruction decoding, rewriting/code-cache support, relocation of PC-relative branches, and register-preserving helper sequences. It is a targeted fallback for instructions that cannot be safely handled natively, not the baseline.
+
+## Register and stack contract
+
+The assembly boundary must have an explicit, versioned layout shared by C++ static assertions and assembly offsets.
+
+- Save host AAPCS64 callee-saved x19-x29, x30, SP, and d8-d15 before leaving the host C++ frame. Host caller-saved registers are allowed to be clobbered by the C function-call ABI.
+- Save/restore the guest architectural state required by the guest ABI: x0-x30, SP, PC, NZCV-compatible user PSTATE bits, v0-v31, FPCR, and FPSR. Do not attempt to write privileged PSTATE bits.
+- Guest entry uses an explicit return trampoline in LR. A guest RET to that trampoline records the guest return value and restores the host frame.
+- Any yield path must enter a defined bridge/trampoline; arbitrary guest control flow cannot be assumed to return.
+- Maintain 16-byte SP alignment at every AAPCS64 boundary. Guest stack bounds and guard regions remain owned by GuestStack.
+- No C++ exceptions may cross the assembly boundary.
+
+## TLS contract
+
+- Keep the existing GuestMemory TCB/DTV representation as guest memory, not as a host pthread_internal_t.
+- The worker captures its Bionic TP before guest entry. Guest TPIDR_EL0 is installed only while the worker is executing guest code.
+- No Android/Bionic function may execute while guest TPIDR_EL0 is active.
+- Host TP must be restored before any C++/libc callback, cleanup, allocator, logging, or pthread API call.
+- A signal trampoline is mandatory before guest TPIDR_EL0 switching can be enabled. It must preserve the interrupted guest state, make host TLS valid before calling any C handler, and return to the interrupted guest with the correct guest TP. Synchronous faults and asynchronous signals both need tests. If this cannot be guaranteed with public Android interfaces, use a no-TP-switch translated TLS fallback and keep native entry disabled for modules that require unsupported TLS instructions.
+- The current TCB/DTV implementation is only a minimal static initial-module model. It is not yet proof of complete Switch/Bionic TLS ABI compatibility.
+
+## Syscall and service contract
+
+AArch64 SVC executes a Linux syscall on Android; it does not automatically return to a user-space emulator. Therefore:
+- Do not claim that the context switch intercepts guest SVC.
+- Identify and validate guest SVC sites and ABI expectations before execution.
+- Implement an explicit SVC/service bridge through translated call sites or a validated instruction patch/trampoline mechanism.
+- Never forward unknown guest syscall numbers directly to Linux.
+- Return values and errno conventions must be translated deliberately.
+- Horizon service IPC, handles, events, synchronization and memory operations remain separate compatibility work.
+
+## Implementation order and gates
+
+1. Fix and test TLS image placement using PT_TLS.p_align, including empty PT_TLS. Implemented in this change.
+2. Add C++/assembly ABI layout definitions and compile-time offset checks. No guest entry yet.
+3. Add an AArch64-only assembly leaf-function call/return test that does not touch TLS or issue SVC; host CI must also compile all C++ tests.
+4. Add dedicated pthread worker lifecycle, cancellation/join rules, and worker-owned host TP snapshot.
+5. Prototype signal trampoline on Android: synchronous SIGSEGV/SIGBUS and asynchronous signal delivery while guest TP is active. Do not proceed if host TLS cannot be restored reliably.
+6. Add TLS-aware guest entry/return with register preservation and tests for guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
+7. Add guest SVC/service interception and safe fault-to-runtime exit handling.
+8. Enable guest entry only for modules whose ABI, relocations, TLS, syscall and signal requirements are supported.
+
+## Non-goals for the first backend milestone
+
+- No complete Horizon kernel or service implementation.
+- No arbitrary retail-game execution claim.
+- No instruction-by-instruction CPU interpreter.
+- No changing TPIDR_EL0 on the UI thread.
+- No Android/Bionic calls while guest TPIDR_EL0 is active.
+- No automatic forwarding of guest SVC to Linux.
+
+## Verification
+
+A successful host C++ test or Android APK build proves compilation and the tested invariants only. The assembly boundary, TPIDR_EL0 behavior, signal handling, and actual guest return must be tested on the target Snapdragon 7s Gen 3 Android device before enabling guest execution.
