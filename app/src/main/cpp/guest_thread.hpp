@@ -1,6 +1,6 @@
 #pragma once
 
-#include "guest_tls.hpp"
+#include "guest_tls_mapping.hpp"
 #include "guest_stack.hpp"
 
 #include <array>
@@ -40,12 +40,10 @@ public:
     GuestThread(GuestThread&& other) noexcept;
     GuestThread& operator=(GuestThread&& other) noexcept;
 
-    // The stack must already be mapped in GuestMemory. TLS bytes remain
-    // host-backed until a guest-address mapping is implemented.
+    // Both stack and TLS must already be mapped in GuestMemory.
     bool initialize(std::uint64_t entry_point,
                     GuestStack&& stack,
-                    std::uint64_t guest_tls_address,
-                    GuestTlsBlock&& tls_block);
+                    GuestTlsMapping&& tls_mapping);
 
     bool make_runnable() noexcept;
     bool mark_running() noexcept;
@@ -55,12 +53,12 @@ public:
 
     const GuestAarch64Context& context() const noexcept { return context_; }
     GuestAarch64Context& context_for_runtime() noexcept { return context_; }
-    const GuestTlsBlock& tls_block() const noexcept { return tls_; }
+    const GuestTlsMapping& tls_mapping() const noexcept { return tls_mapping_; }
     bool initialized() const noexcept { return initialized_; }
 
 private:
     GuestAarch64Context context_{};
-    GuestTlsBlock tls_{};
+    GuestTlsMapping tls_mapping_{};
     GuestStack stack_{};
     bool initialized_ = false;
 };
