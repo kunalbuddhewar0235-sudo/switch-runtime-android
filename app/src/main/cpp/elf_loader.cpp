@@ -142,6 +142,7 @@ GuestLoadResult load_elf_segments(
         result.tls_template.clear();
         result.tls_memory_size = 0;
         result.tls_alignment = 1;
+        result.tls_virtual_address = 0;
         result.error = message;
         return result;
     };
@@ -239,6 +240,7 @@ GuestLoadResult load_elf_segments(
         }
         result.tls_memory_size = image.tls_memory_size;
         result.tls_alignment = image.tls_alignment > 1 ? image.tls_alignment : 1;
+        result.tls_virtual_address = image.tls_virtual_address;
     }
 
     // Phase 2: apply the supported relocation subset while mappings are RW.
