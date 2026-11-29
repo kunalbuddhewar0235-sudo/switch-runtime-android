@@ -27,6 +27,7 @@ int main() {
     put32(nso, 0x30, 0x140);
     put32(nso, 0x34, 0x2000);
     put32(nso, 0x38, 0x20);
+    put32(nso, 0x3C, 0x1000);
     put32(nso, 0x60, 0x20);
     put32(nso, 0x64, 0x20);
     put32(nso, 0x68, 0x20);
@@ -71,18 +72,22 @@ int main() {
         assert(switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
         assert(mapping.active());
         assert(mapping.segment_address(0) == 0);
-        assert(ledger.snapshot().guest_used_bytes == 3 * 4096);
+        assert(ledger.snapshot().guest_used_bytes == 4 * 4096);
         assert(loaded_nso.staging_bytes() == 68);
-        assert(ledger.snapshot().total_used_bytes == 3 * 4096 + 68);
+        assert(ledger.snapshot().total_used_bytes == 4 * 4096 + 68);
         std::array<std::uint8_t, 4> text_bytes{};
         assert(guest_memory.read(0, text_bytes.data(), text_bytes.size()));
         assert(std::memcmp(text_bytes.data(), "TEST", 4) == 0);
         assert(!guest_memory.write(0, "FAIL", 4)); // RX text is not writable.
         assert(guest_memory.write(0x2000, "DATA", 4));
+        std::array<std::uint8_t, 4> bss_bytes{1, 1, 1, 1};
+        assert(guest_memory.read(0x2020, bss_bytes.data(), bss_bytes.size()));
+        assert((bss_bytes == std::array<std::uint8_t, 4>{0, 0, 0, 0}));
+        assert(guest_memory.write(0x2020, "BSS!", 4));
         assert(!switchruntime::map_switch_module(loaded_nso, guest_memory, mapping));
         loaded_nso.release_materialized_segments();
         assert(loaded_nso.staging_bytes() == 0);
-        assert(ledger.snapshot().total_used_bytes == 3 * 4096);
+        assert(ledger.snapshot().total_used_bytes == 4 * 4096);
     }
     assert(ledger.snapshot().guest_used_bytes == 0);
     assert(ledger.snapshot().total_used_bytes == 0);
@@ -98,20 +103,24 @@ int main() {
 
     std::vector<std::uint8_t> nro(0x200, 0);
     std::memcpy(nro.data() + 0x10, "NRO0", 4);
-    put32(nro, 0x14, static_cast<std::uint32_t>(nro.size()));
+    put32(nro, 0x14, 0);
+    put32(nro, 0x18, static_cast<std::uint32_t>(nro.size()));
     put32(nro, 0x20, 0x100);
     put32(nro, 0x24, 0x20);
     put32(nro, 0x28, 0x120);
     put32(nro, 0x2C, 0x20);
     put32(nro, 0x30, 0x140);
     put32(nro, 0x34, 0x20);
+    put32(nro, 0x38, 0x800);
     auto nro_parsed = switchruntime::inspect_switch_module(nro.data(), nro.size());
     assert(nro_parsed.valid);
     assert(nro_parsed.format == switchruntime::SwitchModuleFormat::Nro);
     assert(nro_parsed.segments[1].file_offset == 0x120);
+    assert(nro_parsed.version == 0);
+    assert(nro_parsed.bss_size == 0x800);
 
     auto truncated = nro;
-    put32(truncated, 0x14, 0x1000);
+    put32(truncated, 0x18, 0x1000);
     assert(!switchruntime::inspect_switch_module(truncated.data(), truncated.size()).valid);
     assert(!switchruntime::inspect_switch_module(nullptr, 0).valid);
 
