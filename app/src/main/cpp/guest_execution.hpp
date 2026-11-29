@@ -23,8 +23,9 @@ struct GuestEntryCheck {
     std::uint32_t first_instruction = 0;
 };
 
-// Full preflight only. Even when all guest mappings validate, this gate
-// refuses control transfer until an ABI-correct context backend exists.
+// Full module preflight only. A controlled cooperative backend exists for
+// diagnostic instruction streams, but this gate remains closed for general
+// Switch modules until executable-range translation and kernel services exist.
 class GuestExecutionGate final {
 public:
     static GuestEntryCheck inspect(const GuestThread& thread,
