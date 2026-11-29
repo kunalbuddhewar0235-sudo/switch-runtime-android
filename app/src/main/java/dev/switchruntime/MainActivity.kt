@@ -34,7 +34,7 @@ class MainActivity : Activity() {
         addLine(nativeVulkanCapabilities())
         addLine(nativeMemoryBudgetSummary())
         addLine(nativeGuestExecutionStatus())
-        addLine("Status: host ABI, Vulkan capability discovery, and bounded ELF64/AArch64 validation implemented. Guest execution and NVN/Maxwell translation remain in development.")
+        addLine("Status: host ABI, Vulkan capability discovery, ELF64/AArch64 validation, and guest segment mapping implemented. Relocations, guest execution, and NVN/Maxwell translation remain in development.")
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
