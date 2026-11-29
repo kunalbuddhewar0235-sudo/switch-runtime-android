@@ -108,7 +108,7 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         constexpr std::size_t guest_stack_size = 4 * page_size;
         GuestStack stack;
         bool stack_mapped = false;
-        for (const candidate : stack_candidates) {
+        for (const std::uint64_t candidate : stack_candidates) {
             const auto tls_begin = tls_mapping.address();
             const auto tls_end = tls_begin + tls_mapping.region_size();
             const auto stack_end = candidate + guest_stack_size;
