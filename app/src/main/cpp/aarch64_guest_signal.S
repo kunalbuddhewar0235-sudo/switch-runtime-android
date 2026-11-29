@@ -18,6 +18,13 @@ switchruntime_aarch64_guest_signal_handler:
     cbz     x9, .Lhost_passthrough
     cmp     x9, x18
     b.ne    .Lhost_passthrough
+    // The entry/return trampoline has tiny TP transition windows while x18
+    // still equals the frame. If current TP already equals saved host TP, this
+    // is host execution and must be chained rather than treated as guest.
+    ldr     x10, [x18, #104]
+    mrs     x11, tpidr_el0
+    cmp     x11, x10
+    b.eq    .Lhost_passthrough
 
     stp     x29, x30, [sp, #-16]!
     stp     x19, x20, [sp, #-16]!
