@@ -37,6 +37,7 @@ private:
     std::size_t logical_size_ = 0;
     std::size_t charged_size_ = 0;
     std::size_t alignment_ = 1;
+    std::uint64_t virtual_address_ = 0;
 };
 
 // Immutable TLS template; allocate() creates independent per-thread copies.
@@ -51,6 +52,7 @@ public:
     bool valid() const noexcept { return valid_; }
     std::size_t template_size() const noexcept { return template_.size(); }
     std::size_t alignment() const noexcept { return alignment_; }
+    std::uint64_t virtual_address() const noexcept { return virtual_address_; }
 
     bool allocate(GuestTlsBlock& output) const;
 
