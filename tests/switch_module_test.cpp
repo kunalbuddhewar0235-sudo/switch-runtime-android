@@ -143,6 +143,11 @@ int main() {
     put32(bad_embedded_nso, 0x88, 0x1F0);
     put32(bad_embedded_nso, 0x8C, 0x40);
     assert(!switchruntime::inspect_switch_module(bad_embedded_nso.data(), bad_embedded_nso.size()).valid);
+    auto zero_based_embedded_nso = nso;
+    put32(zero_based_embedded_nso, 0x88, 0);
+    put32(zero_based_embedded_nso, 0x8C, 4);
+    assert(switchruntime::inspect_switch_module(
+        zero_based_embedded_nso.data(), zero_based_embedded_nso.size()).valid);
 
     auto hash_flag_nso = nso;
     put32(hash_flag_nso, 0x0C, 1U << 3); // Hash verification is required but not implemented.
