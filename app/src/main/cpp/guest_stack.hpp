@@ -24,6 +24,7 @@ public:
     bool valid() const noexcept { return memory_ != nullptr; }
     std::uint64_t base() const noexcept { return base_; }
     std::size_t size() const noexcept { return size_; }
+    const GuestMemory* memory_owner() const noexcept { return memory_; }
     std::uint64_t top() const noexcept { return base_ + size_; }
     void reset() noexcept;
 
