@@ -325,13 +325,17 @@ bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
     std::array<std::size_t, 3> mapped_sizes{};
     for (std::size_t i = 0; i < image.info.segments.size(); ++i) {
         const auto& segment = image.info.segments[i];
+        const std::uint64_t extra_bss = i == 2 ? image.info.bss_size : 0;
         if (image.segments[i].size() != segment.memory_size ||
             segment.memory_offset % page_size != 0 ||
             segment.memory_size == 0 ||
-            segment.memory_size > std::numeric_limits<std::uint64_t>::max() -
-                                      (page_size - 1))
+            segment.memory_size > std::numeric_limits<std::uint64_t>::max() - extra_bss)
             return false;
-        const auto rounded = (segment.memory_size + page_size - 1) & ~(page_size - 1);
+        const auto mapped_length = segment.memory_size + extra_bss;
+        if (mapped_length > std::numeric_limits<std::uint64_t>::max() -
+                                (page_size - 1))
+            return false;
+        const auto rounded = (mapped_length + page_size - 1) & ~(page_size - 1);
         if (rounded > std::numeric_limits<std::size_t>::max() ||
             segment.memory_offset > std::numeric_limits<std::uint64_t>::max() - rounded)
             return false;
@@ -360,8 +364,12 @@ bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
         }
     }
 
-    constexpr GuestPermission permissions[] = {
-        GuestPermission::Read | GuestPermission::Execute,
+    const GuestPermission text_permissions =
+        image.info.format == SwitchModuleFormat::Nso && (image.info.flags & (1U << 6)) != 0
+            ? GuestPermission::Execute
+            : GuestPermission::Read | GuestPermission::Execute;
+    const GuestPermission permissions[] = {
+        text_permissions,
         GuestPermission::Read,
         GuestPermission::Read | GuestPermission::Write
     };
