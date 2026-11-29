@@ -51,6 +51,8 @@ switchruntime_aarch64_guest_context_call:
     msr     fpcr, x9
     ldr     w9, [x16, #764]
     msr     fpsr, x9
+    ldr     x9, [x16, #784]
+    msr     nzcv, x9
 
     // Restore the complete SIMD register file.
     add     x17, x16, #248
