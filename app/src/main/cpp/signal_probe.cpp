@@ -143,11 +143,6 @@ std::atomic<std::uintptr_t> g_guest_tp_altstack_low{0};
 std::atomic<std::uintptr_t> g_guest_tp_altstack_high{0};
 alignas(16) std::uint64_t g_guest_tp_marker = 0;
 
-std::uint64_t read_thread_pointer() noexcept {
-    std::uint64_t value = 0;
-    asm volatile("mrs %0, tpidr_el0" : "=r"(value));
-    return value;
-}
 } // namespace
 
 extern "C" __attribute__((noinline))
