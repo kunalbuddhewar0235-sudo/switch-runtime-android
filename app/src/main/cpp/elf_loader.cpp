@@ -73,7 +73,6 @@ GuestLoadResult load_elf_segments(
             return fail("Unable to map guest segment; overlapping pages or memory budget limit");
 
         result.mapped_region_bases.push_back(region_base);
-        const std::uint64_t offset = guest_address - region_base;
         if (segment.file_size != 0 &&
             !memory.write(guest_address,
                           image_bytes + static_cast<std::size_t>(segment.file_offset),
@@ -82,8 +81,6 @@ GuestLoadResult load_elf_segments(
 
         if (!memory.protect(region_base, final_permissions(segment.flags)))
             return fail("Unable to apply final guest segment permissions");
-
-        (void)offset;
     }
 
     if (!checked_add(image.entry, image.load_bias, result.entry_point))
