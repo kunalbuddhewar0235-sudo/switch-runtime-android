@@ -27,7 +27,7 @@ int main() {
     assert(switchruntime::GuestTlsMapping::map(memory, 0x71000000, tls, tls_mapping));
     assert(tls_mapping.address() == 0x71000000);
     assert(tls_mapping.size() == template_bytes.size());
-    assert(tls_mapping.tls_address() == 0x71000020);
+    assert(tls_mapping.tls_address() == 0x71000010);
     std::uint64_t tcb[2]{};
     assert(memory.read(0x71000000, tcb, sizeof(tcb)));
     assert(tcb[0] == tls_mapping.tls_address() + 8);
@@ -97,6 +97,23 @@ int main() {
     assert(ledger.snapshot().guest_used_bytes == 4096 + bad_tls.size() + allocator.alignment() - 1);
     bad_tls = switchruntime::GuestTlsBlock{};
     assert(ledger.snapshot().guest_used_bytes == 4096);
+
+    // A module with no PT_TLS image still needs a valid guest TCB/DTV.
+    const std::vector<std::uint8_t> empty_template;
+    switchruntime::GuestTlsAllocator empty_allocator(ledger, empty_template, 16, 0);
+    switchruntime::GuestTlsBlock empty_tls;
+    assert(empty_allocator.allocate(empty_tls));
+    switchruntime::GuestTlsMapping empty_mapping;
+    assert(switchruntime::GuestTlsMapping::map(memory, 0x72000000, empty_tls, empty_mapping));
+    assert(empty_mapping.tls_address() == 0x72000010);
+    std::uint64_t empty_tcb[2]{};
+    assert(memory.read(0x72000000, empty_tcb, sizeof(empty_tcb)));
+    std::uint64_t empty_dtv[2]{};
+    assert(memory.read(empty_tcb[0], empty_dtv, sizeof(empty_dtv)));
+    assert(empty_dtv[0] == 1 && empty_dtv[1] == empty_mapping.tls_address());
+    empty_mapping.reset();
+    assert(ledger.snapshot().guest_used_bytes == 4096);
+
     assert(memory.unmap(0x40001000));
     assert(ledger.snapshot().guest_used_bytes == 0);
     return 0;
