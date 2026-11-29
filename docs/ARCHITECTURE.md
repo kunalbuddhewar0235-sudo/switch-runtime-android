@@ -32,7 +32,7 @@ Adreno does not natively execute NVIDIA Maxwell/NVN command streams or shader bi
 
 ## Memory
 
-Use direct host allocations for compatible guest buffers. Add guest virtual-address bookkeeping, aliasing, staging, or format conversion only when required by guest-visible semantics or Vulkan constraints. Every mapping must have explicit ownership, lifetime, synchronization, and failure cleanup.
+Use direct host allocations for compatible guest buffers. Add guest virtual-address bookkeeping, aliasing, staging, or format conversion only when required by guest-visible semantics or Vulkan constraints. Every mapping must have explicit ownership, lifetime, synchronization, and failure cleanup. Guest regions are anonymous private `mmap` allocations; permission changes use `mprotect`, and unmap releases both the host mapping and guest ledger reservation.
 
 The initial ledger has two accounting classes: guest allocations (maximum 4 GiB) and runtime allocations (shared remaining capacity under a 5 GiB total ceiling). This is application-level accounting, not a kernel-enforced physical RAM reservation. Vulkan driver-private allocations and Android system memory are not fully controlled by this ledger.
 
@@ -40,7 +40,7 @@ The initial ledger has two accounting classes: guest allocations (maximum 4 GiB)
 
 - Android/Kotlin shell and JNI bridge.
 - C++20 native library.
-- Memory ledger and host-backed guest buffer region manager with bounds checks and per-4-KiB-page read/write/execute enforcement.
+- Memory ledger and mmap-backed guest region manager with bounds checks, per-4-KiB-page logical permissions, and kernel-enforced `mprotect` transitions for read/write/execute regions. The current implementation requires a 4-KiB host page size; execute-only guest pages retain host read permission for the host-side instruction inspection helper while guest API reads remain denied.
 - Host ABI diagnostics.
 - Vulkan instance creation, physical-device/queue capability enumeration, and logical-device/graphics-queue smoke test (device is destroyed after validation).
 - Bounded ELF64/AArch64 validation is implemented, including segment bounds, alignment, W^X rejection, and executable entry-point checks.
