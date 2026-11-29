@@ -15,7 +15,10 @@ constexpr std::size_t kGuestPageSize = 4096;
 
 int native_protection(GuestPermission permissions) {
     int protection = PROT_NONE;
-    if (has_permission(permissions, GuestPermission::Read)) protection |= PROT_READ;
+    // Keep execute-only guest pages readable to this host-side inspection API;
+    // GuestMemory::read still enforces the guest's stricter logical permission.
+    if (has_permission(permissions, GuestPermission::Read) ||
+        has_permission(permissions, GuestPermission::Execute)) protection |= PROT_READ;
     if (has_permission(permissions, GuestPermission::Write)) protection |= PROT_WRITE;
     if (has_permission(permissions, GuestPermission::Execute)) protection |= PROT_EXEC;
     return protection;
@@ -89,7 +92,6 @@ bool GuestMemory::protect(std::uint64_t address, GuestPermission permissions) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = regions_.find(address);
     if (it == regions_.end()) return false;
-    const auto previous = it->second.page_permissions;
     if (::mprotect(it->second.bytes, it->second.size, native_protection(permissions)) != 0)
         return false;
     std::fill(it->second.page_permissions.begin(), it->second.page_permissions.end(), permissions);
