@@ -42,7 +42,7 @@ The initial ledger has two accounting classes: guest allocations (maximum 4 GiB)
 - C++20 native library.
 - Memory ledger and basic host-backed guest buffer region manager with bounds/permission checks.
 - Host ABI diagnostics.
-- Vulkan instance creation and physical-device/queue capability enumeration.
+- Vulkan instance creation, physical-device/queue capability enumeration, and logical-device/graphics-queue smoke test (device is destroyed after validation).
 - No guest code loader/entry bridge, targeted CPU translator, NVN decoder, Maxwell shader translator, Vulkan logical device, or renderer yet.
 
 ## Engineering rules
