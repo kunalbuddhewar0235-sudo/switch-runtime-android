@@ -130,7 +130,24 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
         }
         std::memcpy(result.build_id.data(), h + 0x40, result.build_id.size());
         result.bss_size = read_u32(h + 0x3C);
+        // Module name is a file-relative, NUL-terminated byte range.
+        const auto name_offset = read_u32(h + 0x1C);
+        const auto name_size = read_u32(h + 0x2C);
+        if ((name_offset == 0) != (name_size == 0) ||
+            (name_size != 0 &&
+             (!range_valid(name_offset, name_size, size) ||
+              bytes[name_offset + name_size - 1] != 0)))
+            return fail(result, "NSO module name range is inconsistent or unterminated");
+        // Embedded payload, dynstr and dynsym extents are relative to rodata.
+        const auto embedded_offset = read_u32(h + 0x88);
+        const auto embedded_size = read_u32(h + 0x8C);
+        const auto ro_size = result.segments[1].memory_size;
+        if ((embedded_offset == 0) != (embedded_size == 0) ||
+            (embedded_size != 0 &&
+             !range_valid(embedded_offset, embedded_size, ro_size)))
+            return fail(result, "NSO embedded payload exceeds rodata bounds");
         // NSO flags bit 0..2 indicate compressed text/ro/data segments.
+        // Hash-required and ZBIC images are rejected until those paths exist.
         if ((result.flags & 0xB8U) != 0)
             return fail(result, "NSO hash verification or ZBIC compression flags are unsupported");
     } else {
