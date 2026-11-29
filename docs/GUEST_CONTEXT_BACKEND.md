@@ -86,3 +86,32 @@ AArch64 SVC executes a Linux syscall on Android; it does not automatically retur
 ## Verification
 
 A successful host C++ test or Android APK build proves compilation and the tested invariants only. The assembly boundary, TPIDR_EL0 behavior, guest-phase signal handling, and actual guest return must be tested on the target Snapdragon 7s Gen 3 Android device before enabling guest execution. The current host SIGUSR2 probe is not evidence of general guest-phase signal safety. The controlled entry diagnostic blocks asynchronous signals and executes only a fixed non-faulting stub; it is not a production execution path.
+
+
+## Stage 3: explicit guest exit-state protocol
+
+Added `guest_execution_state.hpp` as a deterministic lifecycle model for the
+future backend. It distinguishes Idle, Prepared, Running, Suspended, Exited,
+and Faulted phases and carries structured exit metadata for yield, guest exit,
+service call, synchronous fault, and asynchronous signal events. The
+`prepare` transition validates that the associated `GuestThread` is
+initialized, runnable, and has aligned PC/SP plus a nonzero guest TP.
+
+The state model is deliberately not an execution backend: it does not enter
+assembly, install signal handlers, change TPIDR_EL0, capture registers, or
+recover faults. Its native CI test exercises valid and invalid transitions
+using real GuestMemory, GuestStack, GuestTlsMapping, and GuestThread objects.
+
+### Remaining backend gates
+
+- Implement an AArch64 entry/exit protocol that captures the complete guest
+  architectural register image, including x16-x18 and x30, without borrowing
+  a guest-visible register as an untracked host-frame pointer.
+- Define the guest yield/exit mechanism and ensure the assembly return path
+  can recover host SP and host TLS without depending on guest-controlled
+  registers or writable guest memory.
+- Add register-pattern tests for x0-x30, v0-v31, FPCR/FPSR, SP/PC and permitted
+  PSTATE flags, including repeated entry/return and worker reuse.
+- Implement and validate synchronous-fault and asynchronous-signal exits
+  before any general guest entry is enabled.
+- Keep the production execution gate closed until the above are device-tested.

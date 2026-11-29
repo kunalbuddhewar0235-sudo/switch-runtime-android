@@ -59,7 +59,7 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
-    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. A controlled AArch64 guest entry/return diagnostic exists for a fixed test stub only. General guest execution, guest-phase signal recovery, symbol-based relocations, and syscall bridges: not enabled.";
+    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. A controlled AArch64 guest entry/return diagnostic exists for a fixed test stub only. A validated guest execution exit-state protocol model (prepare/run/suspend/resume/exit/fault) is implemented but does not perform context switching. General guest execution, guest-phase signal recovery, symbol-based relocations, and syscall bridges: not enabled.";
     return env->NewStringUTF(status);
 }
 
