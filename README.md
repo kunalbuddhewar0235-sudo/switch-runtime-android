@@ -36,7 +36,7 @@ Requires Android SDK 35 and NDK 27.2.12479018 (Gradle can install the configured
 
 1. Android/JNI foundation and tested memory ledger.
 2. Initial guest virtual memory regions, permissions, bounds checks, and allocation accounting.
-3. Initial ARM64 interpreter subset (MOVZ, ADD/SUB immediate, B, RET, NOP, SVC and BRK); not a complete CPU implementation.
+3. Initial ARM64 interpreter subset (MOVZ, ADD/SUB immediate, B, RET, NOP, SVC and BRK); BL is explicitly rejected until link-register behavior is implemented. Not a complete CPU implementation.
 4. Expand ARM64 instruction coverage, ABI, exceptions, and context switching.
 4. Horizon kernel and service interfaces.
 5. NVN command stream and Maxwell GPU state model.
