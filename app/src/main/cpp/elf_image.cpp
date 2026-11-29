@@ -62,7 +62,13 @@ ElfImageInfo inspect_aarch64_elf(const std::uint8_t* bytes, std::size_t size) {
         if (!read_object(bytes, size, offset, phdr)) return fail("Unable to read program header");
 
         if (phdr.p_type == PT_INTERP) return fail("PT_INTERP dynamic host loader is not supported");
-        if (phdr.p_type == PT_DYNAMIC) result.has_dynamic_segment = true;
+        if (phdr.p_type == PT_DYNAMIC) {
+            if (result.has_dynamic_segment) return fail("Multiple PT_DYNAMIC segments are unsupported");
+            if (!range_fits(phdr.p_offset, phdr.p_filesz, size)) return fail("Dynamic segment file range is out of bounds");
+            result.has_dynamic_segment = true;
+            result.dynamic_virtual_address = phdr.p_vaddr;
+            result.dynamic_file_size = phdr.p_filesz;
+        }
         if (phdr.p_type == PT_TLS) result.has_tls_segment = true;
         if (phdr.p_type != PT_LOAD) continue;
 
