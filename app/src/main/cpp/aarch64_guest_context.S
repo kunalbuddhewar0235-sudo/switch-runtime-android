@@ -41,7 +41,7 @@ switchruntime_aarch64_guest_context_call:
     str     x18, [sp, #200]
     mov     x18, sp
     adrp    x9, switchruntime_guest_active_frame
-    str     x18, [x9, :lo12:switchruntime_guest_active_frame]
+    stlr    x18, [x9, :lo12:switchruntime_guest_active_frame]
 
     // Install guest TP and floating-point control state before guest code.
     ldr     x16, [x18, #192]
@@ -205,7 +205,7 @@ switchruntime_aarch64_guest_signal_return:
     ldr     x9, [sp, #104]
     msr     tpidr_el0, x9
     adrp    x10, switchruntime_guest_active_frame
-    str     xzr, [x10, :lo12:switchruntime_guest_active_frame]
+    stlr    xzr, [x10, :lo12:switchruntime_guest_active_frame]
     ldr     w9, [sp, #112]
     msr     fpcr, x9
     ldr     w9, [sp, #116]
