@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <stdexcept>
 
 using switchruntime::MemoryLedger;
 
@@ -23,7 +24,9 @@ int main() {
     assert(state.total_used_bytes == 0);
     assert(state.guest_used_bytes == 0);
 
-    MemoryLedger invalid(1 * MiB, 2 * MiB);
-    (void)invalid;
+    bool rejected = false;
+    try { MemoryLedger invalid(1 * MiB, 2 * MiB); (void)invalid; }
+    catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
     return 0;
 }
