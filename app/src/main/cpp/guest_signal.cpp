@@ -23,7 +23,8 @@ std::atomic_flag g_guest_signal_guard_active = ATOMIC_FLAG_INIT;
 struct sigaction g_previous_process_actions[5]{};
 
 extern "C" {
-alignas(8) volatile std::uint64_t switchruntime_guest_active_frame = 0;
+alignas(8) std::atomic<std::uint64_t> switchruntime_guest_active_frame{0};
+static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
 }
 
 extern "C" void switchruntime_aarch64_guest_signal_handler(
@@ -149,7 +150,7 @@ void GuestSignalGuard::restore() noexcept {
     }
     actions_installed_ = 0;
     for (auto& previous : g_previous_process_actions) previous = {};
-    switchruntime_guest_active_frame = 0;
+    switchruntime_guest_active_frame.store(0, std::memory_order_release);
     if (stack_installed_ && ::sigaltstack(&old_stack_, nullptr) == 0)
         stack_installed_ = false;
     // Never unmap a stack that the kernel may still use after a failed restore.
