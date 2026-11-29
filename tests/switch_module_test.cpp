@@ -134,6 +134,26 @@ int main() {
     assert(relr_info.relocations[1].target == 0x2068);
     assert(relr_info.relocations[2].target == 0x2078);
     assert(relr_info.relocations[0].implicit_addend);
+    put64(relr_nso, 0x1B0, 0x100); // Existing implicit addend at target 0x2060.
+    auto relr_image_with_addend = switchruntime::load_switch_module(
+        relr_nso.data(), relr_nso.size(), mod_ledger);
+    assert(relr_image_with_addend.info.valid);
+    {
+        switchruntime::GuestMemory relr_memory(mod_ledger);
+        switchruntime::SwitchModuleMapping relr_mapping;
+        constexpr std::uint64_t load_bias = 0x50000000;
+        assert(switchruntime::map_switch_module(
+            relr_image_with_addend, relr_memory, relr_mapping, load_bias));
+        std::uint64_t value = 0;
+        assert(relr_memory.read(load_bias + 0x2060, &value, sizeof(value)));
+        assert(value == load_bias + 0x100);
+        assert(relr_memory.read(load_bias + 0x2068, &value, sizeof(value)));
+        assert(value == load_bias);
+        assert(relr_memory.read(load_bias + 0x2078, &value, sizeof(value)));
+        assert(value == load_bias);
+    }
+    assert(mod_ledger.snapshot().guest_used_bytes == 0);
+    relr_image_with_addend.release_materialized_segments();
     relr_image.release_materialized_segments();
 
     auto bad_symbol_nso = mod0_nso;
