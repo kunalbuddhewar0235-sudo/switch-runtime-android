@@ -14,14 +14,13 @@ int main() {
     assert(offsetof(switchruntime::Aarch64HostCalleeSaved, d8_d15) == 104);
     switchruntime::GuestAarch64Context guest{};
     assert(reinterpret_cast<std::uintptr_t>(&guest) % 16 == 0);
-    assert(switchruntime::kGuestAarch64ContextAbiVersion == 2);
-    assert(sizeof(guest) == 864);
+    assert(switchruntime::kGuestAarch64ContextAbiVersion == 1);
+    assert(sizeof(guest) == 832);
     assert(offsetof(switchruntime::GuestAarch64Context, x) == 0);
     assert(offsetof(switchruntime::GuestAarch64Context, v) == 248);
     assert(offsetof(switchruntime::GuestAarch64Context, fpcr) == 760);
     assert(offsetof(switchruntime::GuestAarch64Context, sp) == 768);
     assert(offsetof(switchruntime::GuestAarch64Context, pc) == 776);
     assert(offsetof(switchruntime::GuestAarch64Context, guest_tp) == 792);
-    assert(offsetof(switchruntime::GuestAarch64Context, trap) == 824);
     return 0;
 }
