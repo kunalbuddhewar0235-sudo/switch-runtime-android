@@ -12,12 +12,23 @@ int main() {
     image.entry = 0x40;
     image.load_bias = 0x40000000ULL;
     image.load_segments.push_back({0, 4096, 0, bytes.size(), 4096, 5}); // PF_R | PF_X
+    image.has_tls_segment = true;
+    image.tls_file_offset = 16;
+    image.tls_file_size = 4;
+    image.tls_memory_size = 16;
+    image.tls_alignment = 16;
 
     switchruntime::MemoryLedger ledger(8192, 4096);
     switchruntime::GuestMemory memory(ledger);
     const auto loaded = switchruntime::load_elf_segments(bytes.data(), bytes.size(), image, memory);
     assert(loaded.loaded);
     assert(loaded.entry_point == 0x40000040ULL);
+    assert(loaded.tls_memory_size == 16);
+    assert(loaded.tls_alignment == 16);
+    assert(loaded.tls_template.size() == 16);
+    assert(loaded.tls_template[0] == 0xA5);
+    assert(loaded.tls_template[3] == 0xA5);
+    assert(loaded.tls_template[4] == 0);
     assert(memory.region_count() == 1);
     assert(ledger.snapshot().guest_used_bytes == 4096);
 
