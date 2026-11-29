@@ -24,6 +24,7 @@ public:
     const std::uint8_t* data() const noexcept;
     std::size_t size() const noexcept { return logical_size_; }
     std::size_t alignment() const noexcept { return alignment_; }
+    std::uint64_t virtual_address() const noexcept { return virtual_address_; }
     explicit operator bool() const noexcept { return ledger_ != nullptr; }
 
 private:
