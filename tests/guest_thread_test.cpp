@@ -53,6 +53,10 @@ int main() {
     thread.exit();
     assert(thread.context().state == switchruntime::GuestThreadState::Exited);
     assert(!thread.tls_block());
+
+    // Failed initialization leaves TLS ownership with the caller.
+    tls2 = switchruntime::GuestTlsBlock{};
+    tls3 = switchruntime::GuestTlsBlock{};
     assert(ledger.snapshot().guest_used_bytes == 0);
     return 0;
 }
