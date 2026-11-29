@@ -29,8 +29,10 @@ GuestThread& GuestThread::operator=(GuestThread&& other) noexcept {
 bool GuestThread::initialize(std::uint64_t entry_point,
                              GuestStack&& stack,
                              GuestTlsMapping&& tls_mapping) {
-    if (initialized_ || !stack.valid() || entry_point == 0 ||
-        (entry_point & 3U) != 0)
+    // A runnable guest thread must always own a real guest TLS mapping.
+    // Never allow a null guest TP to reach a future native context backend.
+    if (initialized_ || !stack.valid() || !tls_mapping.valid() ||
+        entry_point == 0 || (entry_point & 3U) != 0)
         return false;
 
     const auto stack_top = stack.top();
