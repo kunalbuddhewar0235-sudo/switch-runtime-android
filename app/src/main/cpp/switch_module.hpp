@@ -97,7 +97,7 @@ public:
 
 private:
     friend bool map_switch_module(const SwitchModuleImage&, GuestMemory&,
-                                  SwitchModuleMapping&) noexcept;
+                                  SwitchModuleMapping&, std::uint64_t) noexcept;
     void reset() noexcept;
     GuestMemory* memory_ = nullptr;
     std::array<std::uint64_t, 3> addresses_{};
