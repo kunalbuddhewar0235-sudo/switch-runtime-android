@@ -8,6 +8,11 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <cerrno>
+#include <cstdint>
+
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
 
 namespace switchruntime {
 namespace {
@@ -64,9 +69,19 @@ bool GuestMemory::map(std::uint64_t address, std::size_t size, GuestPermission p
     }
     if (!ledger_.reserve_guest(size)) return false;
 
-    void* backing = ::mmap(nullptr, size, PROT_READ | PROT_WRITE,
-                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (backing == MAP_FAILED) {
+    if (address > std::numeric_limits<std::uintptr_t>::max()) {
+        ledger_.release_guest(size);
+        return false;
+    }
+    void* requested = reinterpret_cast<void*>(static_cast<std::uintptr_t>(address));
+    // Reserve the exact guest VA without replacing any Android mapping.
+    // MAP_FIXED_NOREPLACE is collision-safe; unlike MAP_FIXED it never
+    // unmaps an existing process mapping.
+    void* backing = ::mmap(requested, size, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
+                           -1, 0);
+    if (backing == MAP_FAILED || backing != requested) {
+        if (backing != MAP_FAILED) ::munmap(backing, size);
         ledger_.release_guest(size);
         return false;
     }
@@ -181,6 +196,23 @@ bool GuestMemory::check_access(std::uint64_t address, std::size_t size,
         size > it->second.size - static_cast<std::size_t>(offset)) return false;
     return range_has_permission(it->second.page_permissions,
                                 static_cast<std::size_t>(offset), size, required);
+}
+
+const void* GuestMemory::host_address(std::uint64_t address, std::size_t size,
+                                       GuestPermission required) const {
+    if (required == GuestPermission::None ||
+        address > std::numeric_limits<std::uintptr_t>::max()) return nullptr;
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = regions_.upper_bound(address);
+    if (it == regions_.begin()) return nullptr;
+    --it;
+    const auto offset = address - it->first;
+    if (offset > it->second.size ||
+        size > it->second.size - static_cast<std::size_t>(offset) ||
+        !range_has_permission(it->second.page_permissions,
+                              static_cast<std::size_t>(offset), size, required))
+        return nullptr;
+    return static_cast<const std::uint8_t*>(it->second.bytes) + offset;
 }
 
 std::size_t GuestMemory::region_count() const {
