@@ -12,7 +12,7 @@ int main() {
     switchruntime::MemoryLedger ledger(1 << 20, 1 << 20);
     switchruntime::GuestMemory memory(ledger);
     const std::vector<std::uint8_t> template_bytes{1, 2, 3, 4, 0, 0, 0, 0};
-    switchruntime::GuestTlsAllocator allocator(ledger, template_bytes, 16);
+    switchruntime::GuestTlsAllocator allocator(ledger, template_bytes, 16, 0x20);
 
     assert(memory.map(0x40001000, 4096,
                       switchruntime::GuestPermission::Read | switchruntime::GuestPermission::Write));
@@ -27,7 +27,7 @@ int main() {
     assert(switchruntime::GuestTlsMapping::map(memory, 0x71000000, tls, tls_mapping));
     assert(tls_mapping.address() == 0x71000000);
     assert(tls_mapping.size() == template_bytes.size());
-    assert(tls_mapping.tls_address() == 0x71000010);
+    assert(tls_mapping.tls_address() == 0x71000020);
     std::uint64_t tcb[2]{};
     assert(memory.read(0x71000000, tcb, sizeof(tcb)));
     assert(tcb[0] == tls_mapping.tls_address() + 8);
