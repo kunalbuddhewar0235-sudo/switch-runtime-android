@@ -22,6 +22,7 @@ switchruntime_aarch64_host_boundary_probe:
     // x19 is callee-saved, so it safely retains the frame pointer over BLR.
     // Its original value has already been recorded above.
     mov     x19, x0
+    mov     x0, x2
     blr     x1
 
     // Restore SIMD callee-saved low 64-bit lanes and integer callee-saved GPRs.
