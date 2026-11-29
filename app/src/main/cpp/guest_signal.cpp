@@ -126,7 +126,10 @@ bool GuestSignalGuard::install() noexcept {
     struct sigaction action{};
     action.sa_sigaction = switchruntime_aarch64_guest_signal_handler;
     action.sa_flags = SA_SIGINFO | SA_ONSTACK;
-    ::sigfillset(&action.sa_mask);
+    if (::sigfillset(&action.sa_mask) != 0) {
+        restore();
+        return false;
+    }
 
     // Snapshot every previous process action before replacing any one of
     // them. Publish the chain table once and keep it immutable while signal
