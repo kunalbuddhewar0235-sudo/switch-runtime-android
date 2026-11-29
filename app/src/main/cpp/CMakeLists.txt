@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(switchruntime LANGUAGES CXX)
 
+# CMake must enable its assembler driver before a .S source can be compiled.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    enable_language(ASM)
+endif()
+
 add_library(switchruntime SHARED
     native_bridge.cpp
     memory_ledger.cpp
