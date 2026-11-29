@@ -82,7 +82,7 @@ int main() {
     thread.exit();
     assert(thread.context().state == switchruntime::GuestThreadState::Exited);
     assert(!thread.tls_block());
-    assert(ledger.snapshot().guest_used_bytes == 4096 + 0x4000 + 0x4000);
+    assert(ledger.snapshot().guest_used_bytes == 4096 + 0x4000 + tls2.size() + allocator.alignment() - 1);
     tls2 = switchruntime::GuestTlsBlock{};
     stack2 = switchruntime::GuestStack{};
     assert(ledger.snapshot().guest_used_bytes == 4096);
