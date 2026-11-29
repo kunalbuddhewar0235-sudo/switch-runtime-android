@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <csignal>
 #include <pthread.h>
+#include <utility>
+#include <vector>
 
 namespace switchruntime {
 namespace {
@@ -63,7 +65,7 @@ bool run_guest_entry_roundtrip_probe() noexcept {
             reinterpret_cast<char*>(static_cast<std::uintptr_t>(code_address)) +
                 sizeof(code));
 
-        const std::array<std::uint8_t, 0> empty_tls{};
+        const std::vector<std::uint8_t> empty_tls;
         GuestTlsAllocator tls_allocator(ledger, empty_tls, 16, 0);
         GuestTlsBlock tls_block;
         if (!tls_allocator.allocate(tls_block)) return false;
