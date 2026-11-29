@@ -150,8 +150,21 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
         if (result.declared_file_size < header_offset + header_size ||
             result.declared_file_size > size)
             return fail(result, "NRO declared file size is outside supplied bytes");
-        if (result.flags != 0)
-            return fail(result, "NRO contains unsupported header flags");
+        // Bit 0 is the supported aligned-header marker. Bit 1 denotes
+        // newer compressed NRO content and is intentionally rejected.
+        if ((result.flags & ~0x1U) != 0)
+            return fail(result, "NRO contains unsupported compression or header flags");
+        result.dynstr_offset = read_u32(h + 0x60);
+        result.dynstr_size = read_u32(h + 0x64);
+        result.dynsym_offset = read_u32(h + 0x68);
+        result.dynsym_size = read_u32(h + 0x6C);
+        result.has_dynamic_metadata = result.dynstr_size != 0 || result.dynsym_size != 0;
+        const auto ro_size = result.segments[1].memory_size;
+        if ((result.dynstr_size != 0 &&
+             !range_valid(result.dynstr_offset, result.dynstr_size, ro_size)) ||
+            (result.dynsym_size != 0 &&
+             !range_valid(result.dynsym_offset, result.dynsym_size, ro_size)))
+            return fail(result, "NRO dynamic metadata exceeds rodata bounds");
     }
 
     if (is_nso) {
@@ -182,8 +195,15 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
             return fail(result, "Switch module memory range overflows");
         if (is_nso && segment.file_offset < kNsoHeaderSize)
             return fail(result, "NSO segment overlaps fixed header");
-        if (is_nro && segment.file_offset < header_offset + header_size)
-            return fail(result, "NRO segment overlaps fixed header");
+        if (is_nro && segment.file_offset < header_offset + header_size) {
+            // NRO's 0x80-byte start/header structure is embedded at the
+            // beginning of its text segment; it is not a separate prefix.
+            const bool embedded_text_header = i == 0 &&
+                segment.file_offset == 0 && segment.memory_offset == 0 &&
+                segment.file_size >= header_offset + header_size;
+            if (!embedded_text_header)
+                return fail(result, "NRO non-text segment overlaps fixed header");
+        }
         for (std::size_t j = 0; j < i; ++j) {
             const auto& prior = result.segments[j];
             if (ranges_overlap(segment.file_offset, segment.file_size,
