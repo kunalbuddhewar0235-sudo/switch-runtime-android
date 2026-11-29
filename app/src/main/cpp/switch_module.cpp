@@ -131,10 +131,11 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
         std::memcpy(result.build_id.data(), h + 0x40, result.build_id.size());
         result.bss_size = read_u32(h + 0x3C);
         // NSO flags bit 0..2 indicate compressed text/ro/data segments.
-        if ((result.flags & ~0x7U) != 0)
+        if ((result.flags & ~0x7FU) != 0)
             return fail(result, "NSO contains unsupported header flags");
     } else {
-        result.declared_file_size = read_u32(h + 4);
+        result.version = read_u32(h + 4);
+        result.declared_file_size = read_u32(h + 8);
         for (std::size_t i = 0; i < 3; ++i) {
             const std::size_t base = 0x10 + i * 8;
             result.segments[i] = {
@@ -144,13 +145,27 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
                 read_u32(h + base + 4)
             };
         }
-        result.bss_size = read_u32(h + 0x38);
-        std::memcpy(result.build_id.data(), h + 0x40, result.build_id.size());
+        result.bss_size = read_u32(h + 0x28);
+        std::memcpy(result.build_id.data(), h + 0x30, result.build_id.size());
         if (result.declared_file_size < header_offset + header_size ||
             result.declared_file_size > size)
             return fail(result, "NRO declared file size is outside supplied bytes");
         if (result.flags != 0)
             return fail(result, "NRO contains unsupported header flags");
+    }
+
+    if (is_nso) {
+        result.dynstr_offset = read_u32(h + 0x90);
+        result.dynstr_size = read_u32(h + 0x94);
+        result.dynsym_offset = read_u32(h + 0x98);
+        result.dynsym_size = read_u32(h + 0x9C);
+        result.has_dynamic_metadata = result.dynstr_size != 0 || result.dynsym_size != 0;
+        const auto ro_size = result.segments[1].memory_size;
+        if ((result.dynstr_size != 0 &&
+             !range_valid(result.dynstr_offset, result.dynstr_size, ro_size)) ||
+            (result.dynsym_size != 0 &&
+             !range_valid(result.dynsym_offset, result.dynsym_size, ro_size)))
+            return fail(result, "NSO dynamic metadata exceeds rodata bounds");
     }
 
     const std::uint64_t file_limit = is_nro ? result.declared_file_size : size;
@@ -177,6 +192,21 @@ SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
             if (ranges_overlap(segment.memory_offset, segment.memory_size,
                                prior.memory_offset, prior.memory_size))
                 return fail(result, "Switch module memory segments overlap");
+        }
+    }
+    if (result.bss_size != 0) {
+        const auto& data = result.segments[2];
+        if (data.memory_offset > std::numeric_limits<std::uint64_t>::max() -
+                                     data.memory_size ||
+            data.memory_offset + data.memory_size >
+                std::numeric_limits<std::uint64_t>::max() - result.bss_size)
+            return fail(result, "Module BSS range overflows");
+        const auto bss_start = data.memory_offset + data.memory_size;
+        for (std::size_t i = 0; i < 2; ++i) {
+            if (ranges_overlap(bss_start, result.bss_size,
+                               result.segments[i].memory_offset,
+                               result.segments[i].memory_size))
+                return fail(result, "Module BSS overlaps another segment");
         }
     }
 
