@@ -37,8 +37,8 @@ public:
     GuestThread() = default;
     GuestThread(const GuestThread&) = delete;
     GuestThread& operator=(const GuestThread&) = delete;
-    GuestThread(GuestThread&&) noexcept = default;
-    GuestThread& operator=(GuestThread&&) noexcept = default;
+    GuestThread(GuestThread&& other) noexcept;
+    GuestThread& operator=(GuestThread&& other) noexcept;
 
     // The stack must already be mapped in GuestMemory. TLS bytes remain
     // host-backed until a guest-address mapping is implemented.
