@@ -68,5 +68,16 @@ int main() {
     assert(overlap_memory.read(0x40001000ULL, &copied, 1));
     assert(!overlap_memory.write(0x40001000ULL, &copied, 1));
 
+    // Permission union must not create a writable+executable page.
+    auto wx = overlapping;
+    wx.load_segments[1].flags = 6; // PF_R | PF_W; shared page would become RWX
+    switchruntime::MemoryLedger wx_ledger(16384, 8192);
+    switchruntime::GuestMemory wx_memory(wx_ledger);
+    const auto wx_result = switchruntime::load_elf_segments(
+        bytes.data(), bytes.size(), wx, wx_memory);
+    assert(!wx_result.loaded);
+    assert(wx_memory.region_count() == 0);
+    assert(wx_ledger.snapshot().guest_used_bytes == 0);
+
     return 0;
 }
