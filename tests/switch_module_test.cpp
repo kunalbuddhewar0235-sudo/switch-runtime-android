@@ -47,8 +47,8 @@ int main() {
     auto mod0_nso = nso;
     mod0_nso.resize(0x220, 0);
     put32(mod0_nso, 0x18, 0x50); // Text contains MOD0 and LNY extension records.
-    put32(mod0_nso, 0x20, 0x1C0);
-    put32(mod0_nso, 0x30, 0x1E0);
+    put32(mod0_nso, 0x20, 0x160);
+    put32(mod0_nso, 0x30, 0x180);
     put32(mod0_nso, 0x38, 0x1000);
     put32(mod0_nso, 0x60, 0x50);
     put32(mod0_nso, 0x68, 0x80);
@@ -66,13 +66,13 @@ int main() {
     put32(mod0_nso, 0x144, 0x32594E4C); // LNY2
     put32(mod0_nso, 0x148, 1);
     put32(mod0_nso, 0x14C, 0);
-    put64(mod0_nso, 0x1E0, 7);      // DT_RELA
-    put64(mod0_nso, 0x1B8, 0x2040);
-    put64(mod0_nso, 0x1C0, 8);      // DT_RELASZ
-    put64(mod0_nso, 0x1C8, 24);
-    put64(mod0_nso, 0x1D0, 9);      // DT_RELAENT
+    put64(mod0_nso, 0x180, 7);      // DT_RELA
+    put64(mod0_nso, 0x188, 0x2040);
+    put64(mod0_nso, 0x190, 8);      // DT_RELASZ
+    put64(mod0_nso, 0x198, 24);
+    put64(mod0_nso, 0x1A0, 9);      // DT_RELAENT
     put64(mod0_nso, 0x1A8, 24);
-    put64(mod0_nso, 0x1E0, 0);      // DT_NULL
+    put64(mod0_nso, 0x1B0, 0);      // DT_NULL
     put64(mod0_nso, 0x1B8, 0);
     put64(mod0_nso, 0x1C0, 0x2060); // r_offset in writable data
     put64(mod0_nso, 0x1C8, 1027);   // R_AARCH64_RELATIVE, symbol 0
