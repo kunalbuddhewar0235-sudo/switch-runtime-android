@@ -7,6 +7,8 @@
 #include <cerrno>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <cstdint>
+#include <cstring>
 
 namespace {
 switchruntime::MemoryLedger ledger;
@@ -86,12 +88,35 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         report += "mprotect RW restore: FAILED (errno " + std::to_string(errno) + "); ";
     }
 
+    bool rx_ready = false;
     if (::mprotect(mapping, static_cast<std::size_t>(page_size),
                    PROT_READ | PROT_EXEC) == 0) {
-        report += "mprotect RX: OK (permission transition only; code was not executed).";
+        rx_ready = true;
+        report += "mprotect RX: OK. ";
     } else {
-        report += "mprotect RX: FAILED (errno " + std::to_string(errno) + ").";
+        report += "mprotect RX: FAILED (errno " + std::to_string(errno) + "). ";
     }
+
+#if defined(__aarch64__)
+    if (rx_ready) {
+        // BTI c (hint on older cores), MOVZ W0,#42, RET.
+        // This is a fixed host-side smoke-test stub, not guest code.
+        constexpr std::uint32_t code[] = {0xD503245FU, 0x52800540U, 0xD65F03C0U};
+        std::memcpy(mapping, code, sizeof(code));
+        __builtin___clear_cache(static_cast<char*>(mapping),
+                                static_cast<char*>(mapping) + sizeof(code));
+        using ProbeFunction = std::uint32_t (*)();
+        const auto probe = reinterpret_cast<ProbeFunction>(mapping);
+        const std::uint32_t result = probe();
+        report += (result == 42U)
+            ? "Host RX execution smoke test: PASS (returned 42). "
+            : "Host RX execution smoke test: FAIL (unexpected return value). ";
+    } else {
+        report += "Host RX execution smoke test: SKIPPED (RX unavailable). ";
+    }
+#else
+    report += "Host RX execution smoke test: SKIPPED (non-AArch64 build). ";
+#endif
 
     if (::munmap(mapping, static_cast<std::size_t>(page_size)) == 0) {
         report += " Probe mapping released.";
