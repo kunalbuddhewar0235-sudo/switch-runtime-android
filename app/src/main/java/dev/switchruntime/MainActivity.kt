@@ -12,6 +12,7 @@ class MainActivity : Activity() {
     private external fun nativeHostAbi(): String
     private external fun nativeVulkanCapabilities(): String
     private external fun nativeGuestExecutionStatus(): String
+    private external fun nativeMemoryPlatformDiagnostics(): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +35,8 @@ class MainActivity : Activity() {
         addLine(nativeVulkanCapabilities())
         addLine(nativeMemoryBudgetSummary())
         addLine(nativeGuestExecutionStatus())
+        addLine("On-device memory capability test:")
+        addLine(nativeMemoryPlatformDiagnostics())
         addLine("Status: host ABI, Vulkan capability discovery, ELF64/AArch64 validation, guest segment mapping, relative relocations, and TLS template preparation implemented. Per-thread TLS setup, guest execution, and NVN/Maxwell translation remain in development.")
         setContentView(ScrollView(this).apply { addView(content) })
     }
