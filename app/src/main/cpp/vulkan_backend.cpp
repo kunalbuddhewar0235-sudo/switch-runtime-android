@@ -19,14 +19,16 @@ const char* result_name(VkResult result) {
 }
 
 std::string query_vulkan_capabilities() {
-    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    VkApplicationInfo app{};
+    app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.pApplicationName = "Switch Translation Runtime";
     app.applicationVersion = VK_MAKE_VERSION(0, 1, 0);
     app.pEngineName = "Native-first translation backend";
     app.engineVersion = VK_MAKE_VERSION(0, 1, 0);
     app.apiVersion = VK_API_VERSION_1_0;
 
-    VkInstanceCreateInfo create{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    VkInstanceCreateInfo create{};
+    create.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     create.pApplicationInfo = &app;
     VkInstance instance = VK_NULL_HANDLE;
     const VkResult create_result = vkCreateInstance(&create, nullptr, &instance);
