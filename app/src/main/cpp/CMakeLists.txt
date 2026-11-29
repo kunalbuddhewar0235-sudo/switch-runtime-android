@@ -15,6 +15,9 @@ add_library(switchruntime SHARED
     guest_thread.cpp
     guest_worker.cpp
     guest_entry_probe.cpp
+    guest_signal.cpp
+    guest_svc.cpp
+    guest_runtime.cpp
     signal_probe.cpp
     guest_stack.cpp
     native_abi.cpp
@@ -32,6 +35,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         aarch64_signal_boundary.S
         aarch64_guest_entry.S
         aarch64_guest_context.S
+        aarch64_guest_signal.S
     )
 endif()
 target_compile_features(switchruntime PRIVATE cxx_std_20)
