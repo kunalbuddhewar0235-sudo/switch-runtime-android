@@ -11,6 +11,7 @@ class MainActivity : Activity() {
     private external fun nativeMemoryBudgetSummary(): String
     private external fun nativeHostAbi(): String
     private external fun nativeVulkanCapabilities(): String
+    private external fun nativeGuestExecutionStatus(): String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,7 +33,8 @@ class MainActivity : Activity() {
         addLine(nativeHostAbi())
         addLine(nativeVulkanCapabilities())
         addLine(nativeMemoryBudgetSummary())
-        addLine("Status: host ABI and Vulkan capability discovery implemented. Guest execution bridge and NVN/Maxwell translation remain in development.")
+        addLine(nativeGuestExecutionStatus())
+        addLine("Status: host ABI, Vulkan capability discovery, and bounded ELF64/AArch64 validation implemented. Guest execution and NVN/Maxwell translation remain in development.")
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
