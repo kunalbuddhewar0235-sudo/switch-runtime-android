@@ -2,9 +2,12 @@
 
 namespace switchruntime {
 
-// Runs a bounded host-only SIGUSR2 delivery test on the calling worker thread.
-// Verifies SA_ONSTACK delivery and that host TPIDR_EL0 remains unchanged.
-// This does not test guest TPIDR_EL0 switching or synchronous guest faults.
+// Ordinary host-only SIGUSR2 delivery on sigaltstack.
 bool run_host_signal_probe() noexcept;
+
+// AArch64-only diagnostic: enters a short assembly window with a marker TP,
+// triggers a self-directed raw tgkill, restores host TP before the C handler,
+// and verifies the guest TP survives the kernel signal return.
+bool run_guest_tp_signal_probe() noexcept;
 
 } // namespace switchruntime
