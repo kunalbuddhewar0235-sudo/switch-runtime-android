@@ -16,3 +16,10 @@ The initial ledger has two accounting classes: guest allocations (maximum 4 GiB)
 - `frontend/android`: Android lifecycle, input, file selection, diagnostics, and thermal telemetry.
 
 No module may claim compatibility until backed by tests and device evidence.
+
+
+## Current implemented subset
+
+The guest memory layer currently maps page-aligned host-backed regions with read/write/execute permissions, rejects overlaps and out-of-range access, and charges/releases the guest memory ledger. It is a simple region manager, not yet a full Switch page-table, aliasing, shared-memory, or GPU-VA implementation.
+
+The ARM64 core currently executes a small interpreter subset: NOP, MOVZ, ADD/SUB immediate, unconditional B, RET, SVC trap, and BRK trap. SVC exposes its immediate in X8 for a future HLE dispatcher. This is not sufficient to boot Horizon or execute commercial games; full AArch64 coverage, precise exceptions, ABI behavior, SIMD/FP, atomics, and JIT/dynarec are future work.
