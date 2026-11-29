@@ -3,21 +3,41 @@
 #include <utility>
 
 namespace switchruntime {
+namespace {
+
+std::uint64_t read_host_thread_pointer() noexcept {
+#if defined(__aarch64__)
+    std::uint64_t value = 0;
+    // Read-only observation while this thread is still executing host code.
+    // Never write TPIDR_EL0 here or while running Android/Bionic services.
+    asm volatile("mrs %0, tpidr_el0" : "=r"(value));
+    return value;
+#else
+    return 0;
+#endif
+}
+
+} // namespace
 
 GuestWorker::~GuestWorker() {
     stop();
 }
 
 bool GuestWorker::start() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::unique_lock<std::mutex> lock(mutex_);
     if (started_ || thread_.joinable()) return false;
     stopping_ = false;
+    worker_ready_ = false;
+    host_thread_pointer_ = 0;
     try {
         thread_ = std::thread(&GuestWorker::run, this);
     } catch (...) {
         return false;
     }
     started_ = true;
+    // Do not report a ready worker until its host TLS pointer has been
+    // captured on the worker itself.
+    ready_.wait(lock, [this] { return worker_ready_; });
     return true;
 }
 
@@ -25,7 +45,7 @@ bool GuestWorker::post(Task task) {
     if (!task) return false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!started_ || stopping_) return false;
+        if (!started_ || stopping_ || !worker_ready_) return false;
         try {
             tasks_.push_back(std::move(task));
         } catch (...) {
@@ -57,7 +77,9 @@ void GuestWorker::stop() {
 
     std::lock_guard<std::mutex> lock(mutex_);
     started_ = false;
+    worker_ready_ = false;
     worker_id_ = {};
+    host_thread_pointer_ = 0;
 }
 
 bool GuestWorker::running() const {
@@ -70,11 +92,20 @@ bool GuestWorker::is_worker_thread() const {
     return worker_id_ == std::this_thread::get_id() && worker_id_ != std::thread::id{};
 }
 
+std::uint64_t GuestWorker::host_thread_pointer() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return host_thread_pointer_;
+}
+
 void GuestWorker::run() noexcept {
+    const std::uint64_t host_tp = read_host_thread_pointer();
     {
         std::lock_guard<std::mutex> lock(mutex_);
         worker_id_ = std::this_thread::get_id();
+        host_thread_pointer_ = host_tp;
+        worker_ready_ = true;
     }
+    ready_.notify_all();
 
     for (;;) {
         Task task;
