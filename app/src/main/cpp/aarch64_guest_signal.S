@@ -32,6 +32,7 @@ switchruntime_aarch64_guest_signal_handler:
 
     ldr     x9, [x22, #104]        // saved host TPIDR_EL0
     msr     tpidr_el0, x9
+    ldr     x18, [x22, #200]       // restore host platform register for C++
 
     mov     x0, x19
     mov     x1, x20
@@ -41,6 +42,7 @@ switchruntime_aarch64_guest_signal_handler:
     bl      switchruntime_guest_signal_dispatch
 
     msr     tpidr_el0, x23
+    mov     x18, x22               // restore private frame for rt_sigreturn context
 
     ldp     x23, x24, [sp], #16
     ldp     x21, x22, [sp], #16
