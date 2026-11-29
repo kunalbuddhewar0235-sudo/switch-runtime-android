@@ -80,6 +80,37 @@ int main() {
     assert(mod_info.relocations[0].type == 1027);
     assert(mod_info.relocations[0].addend == 0x1234);
     assert(!mod_info.relocations[0].implicit_addend);
+    auto relr_nso = mod0_nso;
+    put64(relr_nso, 0x150, 36); // DT_RELR
+    put64(relr_nso, 0x158, 0x2040);
+    put64(relr_nso, 0x160, 35); // DT_RELRSZ
+    put64(relr_nso, 0x168, 16);
+    put64(relr_nso, 0x170, 37); // DT_RELRENT
+    put64(relr_nso, 0x178, 8);
+    put64(relr_nso, 0x180, 0);  // DT_NULL
+    put64(relr_nso, 0x188, 0);
+    put64(relr_nso, 0x190, 0x2060); // Direct RELR address.
+    put64(relr_nso, 0x198, 1U | (1U << 1) | (1U << 3)); // Bitmap: +0, +16.
+    auto relr_image = switchruntime::load_switch_module(
+        relr_nso.data(), relr_nso.size(), mod_ledger);
+    assert(relr_image.info.valid);
+    const auto relr_info = switchruntime::inspect_switch_module_dynamic(relr_image);
+    assert(relr_info.valid);
+    assert(relr_info.relocations.size() == 3);
+    assert(relr_info.relocations[0].target == 0x2060);
+    assert(relr_info.relocations[1].target == 0x2068);
+    assert(relr_info.relocations[2].target == 0x2078);
+    assert(relr_info.relocations[0].implicit_addend);
+    relr_image.release_materialized_segments();
+
+    auto bad_symbol_nso = mod0_nso;
+    put64(bad_symbol_nso, 0x198, (std::uint64_t{1} << 32) | 1027U);
+    auto bad_symbol_image = switchruntime::load_switch_module(
+        bad_symbol_nso.data(), bad_symbol_nso.size(), mod_ledger);
+    assert(bad_symbol_image.info.valid);
+    assert(!switchruntime::inspect_switch_module_dynamic(bad_symbol_image).valid);
+    bad_symbol_image.release_materialized_segments();
+
     auto invalid_mod0 = mod0_nso;
     put32(invalid_mod0, 0x104, 0xFFFFFFF0);
     auto invalid_image = switchruntime::load_switch_module(
