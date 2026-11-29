@@ -80,6 +80,13 @@ bool GuestMemory::map(std::uint64_t address, std::size_t size, GuestPermission p
     void* backing = ::mmap(requested, size, PROT_READ | PROT_WRITE,
                            MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
                            -1, 0);
+    if (backing == MAP_FAILED && errno == EINVAL) {
+        // Older Android kernels may not recognize MAP_FIXED_NOREPLACE.
+        // A plain hint is safe only when the kernel returns the exact address;
+        // otherwise immediately unmap the unrelated hint result.
+        backing = ::mmap(requested, size, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    }
     if (backing == MAP_FAILED || backing != requested) {
         if (backing != MAP_FAILED) ::munmap(backing, size);
         ledger_.release_guest(size);
