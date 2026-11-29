@@ -8,7 +8,7 @@ int main() {
     switchruntime::GuestMemory memory(ledger);
     using switchruntime::GuestPermission;
     assert(memory.map(0x10000, 4096, GuestPermission::Read | GuestPermission::Write | GuestPermission::Execute));
-    assert(!memory.map(0x10800, 4096, GuestPermission::Read));
+    assert(!memory.map(0x10000, 4096, GuestPermission::Read));
     const std::array<std::uint8_t, 4> data{1,2,3,4};
     assert(memory.write(0x10020, data.data(), data.size()));
     std::array<std::uint8_t, 4> copy{};
