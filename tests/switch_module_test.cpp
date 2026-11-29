@@ -16,6 +16,11 @@ static void put32(std::vector<std::uint8_t>& b, std::size_t o, std::uint32_t v) 
     b[o + 3] = static_cast<std::uint8_t>(v >> 24);
 }
 
+static void put64(std::vector<std::uint8_t>& b, std::size_t o, std::uint64_t v) {
+    put32(b, o, static_cast<std::uint32_t>(v));
+    put32(b, o + 4, static_cast<std::uint32_t>(v >> 32));
+}
+
 int main() {
     std::vector<std::uint8_t> nso(0x200, 0);
     std::memcpy(nso.data(), "NSO0", 4);
@@ -41,12 +46,25 @@ int main() {
     put32(mod0_nso, 0x18, 0x30); // Text must contain the complete 0x1C-byte MOD0 header.
     put32(mod0_nso, 0x20, 0x130);
     put32(mod0_nso, 0x30, 0x150);
+    put32(mod0_nso, 0x38, 0x80);
     put32(mod0_nso, 0x60, 0x30);
+    put32(mod0_nso, 0x68, 0x80);
     put32(mod0_nso, 0x104, 0x10);
     std::memcpy(mod0_nso.data() + 0x110, "MOD0", 4);
     put32(mod0_nso, 0x114, 0x1FF0); // .dynamic at guest VA 0x2000
-    put32(mod0_nso, 0x118, 0x2010); // BSS starts at 0x2020
-    put32(mod0_nso, 0x11C, 0x3010); // BSS ends at 0x3020
+    put32(mod0_nso, 0x118, 0x2070); // BSS starts at 0x2080
+    put32(mod0_nso, 0x11C, 0x3070); // BSS ends at 0x3080
+    put64(mod0_nso, 0x150, 7);      // DT_RELA
+    put64(mod0_nso, 0x158, 0x2040);
+    put64(mod0_nso, 0x160, 8);      // DT_RELASZ
+    put64(mod0_nso, 0x168, 24);
+    put64(mod0_nso, 0x170, 9);      // DT_RELAENT
+    put64(mod0_nso, 0x178, 24);
+    put64(mod0_nso, 0x180, 0);      // DT_NULL
+    put64(mod0_nso, 0x188, 0);
+    put64(mod0_nso, 0x190, 0x2060); // r_offset in writable data
+    put64(mod0_nso, 0x198, 1027);   // R_AARCH64_RELATIVE, symbol 0
+    put64(mod0_nso, 0x1A0, 0x1234); // addend
     switchruntime::MemoryLedger mod_ledger(16 * 4096, 16 * 4096);
     auto mod_image = switchruntime::load_switch_module(
         mod0_nso.data(), mod0_nso.size(), mod_ledger);
@@ -56,7 +74,12 @@ int main() {
     assert(mod_info.valid);
     assert(mod_info.mod0_address == 0x10);
     assert(mod_info.dynamic_address == 0x2000);
-    assert(mod_info.bss_start == 0x2020 && mod_info.bss_end == 0x3020);
+    assert(mod_info.bss_start == 0x2080 && mod_info.bss_end == 0x3080);
+    assert(mod_info.relocations.size() == 1);
+    assert(mod_info.relocations[0].target == 0x2060);
+    assert(mod_info.relocations[0].type == 1027);
+    assert(mod_info.relocations[0].addend == 0x1234);
+    assert(!mod_info.relocations[0].implicit_addend);
     auto invalid_mod0 = mod0_nso;
     put32(invalid_mod0, 0x104, 0xFFFFFFF0);
     auto invalid_image = switchruntime::load_switch_module(
