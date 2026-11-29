@@ -43,8 +43,12 @@ public:
                 return {GuestEntryStatus::InvalidGuestTls, 0};
             case GuestBoundaryStatus::EntryNotExecutable:
                 return {GuestEntryStatus::EntryNotExecutable, 0};
-            case GuestBoundaryStatus::NativeBackendUnavailable:
-                return {GuestEntryStatus::NativeContextBackendUnavailable, 0};
+            case GuestBoundaryStatus::NativeBackendUnavailable: {
+                std::uint32_t instruction = 0;
+                if (!memory.fetch_u32(context.pc, instruction))
+                    return {GuestEntryStatus::EntryNotExecutable, 0};
+                return {GuestEntryStatus::NativeContextBackendUnavailable, instruction};
+            }
             default:
                 return {GuestEntryStatus::InvalidThreadState, 0};
         }
