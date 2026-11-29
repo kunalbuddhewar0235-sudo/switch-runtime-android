@@ -15,7 +15,7 @@ int main() {
     image.has_dynamic_segment = true;
     image.dynamic_virtual_address = 0x100;
     image.dynamic_file_size = 4 * sizeof(Elf64_Dyn);
-    image.load_segments.push_back({0, 4096, 0, 4096, 4096, PF_R | PF_X});
+    image.load_segments.push_back({0, 4096, 0, 4096, 4096, PF_R | PF_W});
 
     Elf64_Dyn dynamic[4]{};
     dynamic[0].d_tag = DT_RELA;
@@ -41,6 +41,16 @@ int main() {
     std::uint64_t relocated = 0;
     assert(memory.read(0x40000300ULL, &relocated, sizeof(relocated)));
     assert(relocated == 0x40000350ULL);
-    assert(!memory.write(0x40000300ULL, &relocated, sizeof(relocated)));
+    assert(memory.write(0x40000300ULL, &relocated, sizeof(relocated)));
+
+    // A relative relocation must never write into a non-writable PT_LOAD.
+    image.load_segments[0].flags = PF_R | PF_X;
+    switchruntime::MemoryLedger rx_ledger(8192, 4096);
+    switchruntime::GuestMemory rx_memory(rx_ledger);
+    const auto rejected = switchruntime::load_elf_segments(
+        bytes.data(), bytes.size(), image, rx_memory);
+    assert(!rejected.loaded);
+    assert(rx_memory.region_count() == 0);
+    assert(rx_ledger.snapshot().guest_used_bytes == 0);
     return 0;
 }
