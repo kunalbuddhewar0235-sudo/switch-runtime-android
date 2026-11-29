@@ -119,6 +119,7 @@ switchruntime_aarch64_guest_context_call:
     str     x17, [x18, #224]
     mov     x9, sp
     mov     sp, x18
+    str     x9, [sp, #240]           // guest SP at function return
     ldr     x16, [sp, #192]
 
     // Capture guest GPR state. x18 is reserved; x30 is the return trampoline.
@@ -180,7 +181,6 @@ switchruntime_aarch64_guest_context_call:
     str     q31, [x17, #496]
 
     // Capture guest control state before restoring the host environment.
-    str     x9, [sp, #240]
     ldr     x9, [sp, #240]
     str     x9, [x16, #768]
     mrs     x9, tpidr_el0
