@@ -219,4 +219,85 @@ SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
     return image;
 }
 
+
+SwitchModuleMapping::~SwitchModuleMapping() { reset(); }
+
+bool SwitchModuleMapping::active() const noexcept {
+    return mapped_[0] || mapped_[1] || mapped_[2];
+}
+
+std::uint64_t SwitchModuleMapping::segment_address(std::size_t index) const noexcept {
+    return index < addresses_.size() && mapped_[index] ? addresses_[index] : 0;
+}
+
+void SwitchModuleMapping::reset() noexcept {
+    if (memory_ != nullptr) {
+        for (std::size_t i = mapped_.size(); i-- > 0;) {
+            if (mapped_[i]) memory_->unmap(addresses_[i]);
+        }
+    }
+    mapped_.fill(false);
+    addresses_.fill(0);
+    memory_ = nullptr;
+}
+
+bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
+                       SwitchModuleMapping& mapping) noexcept {
+    constexpr std::uint64_t page_size = 4096;
+    if (!image.info.valid || mapping.active() || mapping.memory_ != nullptr)
+        return false;
+
+    // Validate every address and size before reserving any guest memory.
+    std::array<std::size_t, 3> mapped_sizes{};
+    for (std::size_t i = 0; i < image.info.segments.size(); ++i) {
+        const auto& segment = image.info.segments[i];
+        if (image.segments[i].size() != segment.memory_size ||
+            segment.memory_offset % page_size != 0 ||
+            segment.memory_size == 0 ||
+            segment.memory_size > std::numeric_limits<std::uint64_t>::max() -
+                                      (page_size - 1))
+            return false;
+        const auto rounded = (segment.memory_size + page_size - 1) & ~(page_size - 1);
+        if (rounded > std::numeric_limits<std::size_t>::max() ||
+            segment.memory_offset > std::numeric_limits<std::uint64_t>::max() - rounded)
+            return false;
+        mapped_sizes[i] = static_cast<std::size_t>(rounded);
+        for (std::size_t j = 0; j < i; ++j) {
+            const auto prior_size = static_cast<std::uint64_t>(mapped_sizes[j]);
+            if (segment.memory_offset < image.info.segments[j].memory_offset + prior_size &&
+                image.info.segments[j].memory_offset < segment.memory_offset + rounded)
+                return false;
+        }
+    }
+
+    mapping.memory_ = &memory;
+    for (std::size_t i = 0; i < image.info.segments.size(); ++i) {
+        const auto address = image.info.segments[i].memory_offset;
+        if (!memory.map(address, mapped_sizes[i],
+                        GuestPermission::Read | GuestPermission::Write)) {
+            mapping.reset();
+            return false;
+        }
+        mapping.addresses_[i] = address;
+        mapping.mapped_[i] = true;
+        if (!memory.write(address, image.segments[i].data(), image.segments[i].size())) {
+            mapping.reset();
+            return false;
+        }
+    }
+
+    constexpr GuestPermission permissions[] = {
+        GuestPermission::Read | GuestPermission::Execute,
+        GuestPermission::Read,
+        GuestPermission::Read | GuestPermission::Write
+    };
+    for (std::size_t i = 0; i < mapping.mapped_.size(); ++i) {
+        if (!memory.protect(mapping.addresses_[i], permissions[i])) {
+            mapping.reset();
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace switchruntime
