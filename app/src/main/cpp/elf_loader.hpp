@@ -13,6 +13,9 @@ struct GuestLoadResult {
     bool loaded = false;
     std::uint64_t entry_point = 0;
     std::vector<std::uint64_t> mapped_region_bases;
+    std::vector<std::uint8_t> tls_template;
+    std::uint64_t tls_memory_size = 0;
+    std::uint64_t tls_alignment = 1;
     std::string error;
 };
 
