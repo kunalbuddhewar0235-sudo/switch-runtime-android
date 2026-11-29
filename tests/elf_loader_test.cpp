@@ -1,0 +1,42 @@
+#include "../app/src/main/cpp/elf_loader.hpp"
+
+#include <cassert>
+#include <cstdint>
+#include <vector>
+
+int main() {
+    // Minimal validated image fixture: one RX segment at guest VA 0.
+    std::vector<std::uint8_t> bytes(128, 0xA5);
+    switchruntime::ElfImageInfo image;
+    image.type = 3; // ET_DYN
+    image.entry = 0x40;
+    image.load_bias = 0x40000000ULL;
+    image.load_segments.push_back({0, 4096, 0, bytes.size(), 4096, 5}); // PF_R | PF_X
+
+    switchruntime::MemoryLedger ledger(8192, 4096);
+    switchruntime::GuestMemory memory(ledger);
+    const auto loaded = switchruntime::load_elf_segments(bytes.data(), bytes.size(), image, memory);
+    assert(loaded.loaded);
+    assert(loaded.entry_point == 0x40000040ULL);
+    assert(memory.region_count() == 1);
+    assert(ledger.snapshot().guest_used_bytes == 4096);
+
+    std::uint8_t copied = 0;
+    assert(memory.read(0x40000000ULL, &copied, 1));
+    assert(copied == 0xA5);
+    std::uint8_t bss = 1;
+    assert(memory.read(0x40000100ULL, &bss, 1));
+    assert(bss == 0);
+    assert(!memory.write(0x40000000ULL, &copied, 1)); // final RX permissions
+
+    // A budget failure must roll back all mappings and accounting.
+    switchruntime::MemoryLedger small_ledger(2048, 1024);
+    switchruntime::GuestMemory small_memory(small_ledger);
+    const auto failed = switchruntime::load_elf_segments(
+        bytes.data(), bytes.size(), image, small_memory);
+    assert(!failed.loaded);
+    assert(small_memory.region_count() == 0);
+    assert(small_ledger.snapshot().guest_used_bytes == 0);
+
+    return 0;
+}
