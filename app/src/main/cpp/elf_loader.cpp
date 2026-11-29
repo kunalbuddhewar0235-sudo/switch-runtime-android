@@ -4,6 +4,7 @@
 #include <cstring>
 #include <limits>
 #include <vector>
+#include <new>
 
 namespace switchruntime {
 namespace {
@@ -123,6 +124,9 @@ GuestLoadResult load_elf_segments(
         }
         result.mapped_region_bases.clear();
         result.entry_point = 0;
+        result.tls_template.clear();
+        result.tls_memory_size = 0;
+        result.tls_alignment = 1;
         result.error = message;
         return result;
     };
@@ -164,6 +168,28 @@ GuestLoadResult load_elf_segments(
                           image_bytes + static_cast<std::size_t>(segment.file_offset),
                           static_cast<std::size_t>(segment.file_size)))
             return fail("Unable to copy file-backed segment");
+    }
+
+    // Build a reusable TLS initialization template. Each guest thread will
+    // need its own aligned block later; this does not modify Android TPIDR_EL0.
+    if (image.has_tls_segment) {
+        if (image.tls_file_size > image.tls_memory_size ||
+            image.tls_file_offset > image_size ||
+            image.tls_file_size > static_cast<std::uint64_t>(image_size) - image.tls_file_offset ||
+            image.tls_memory_size > std::numeric_limits<std::size_t>::max())
+            return fail("TLS template range or size is invalid");
+        try {
+            result.tls_template.assign(static_cast<std::size_t>(image.tls_memory_size), 0);
+        } catch (const std::bad_alloc&) {
+            return fail("Unable to allocate TLS initialization template");
+        }
+        if (image.tls_file_size != 0) {
+            std::memcpy(result.tls_template.data(),
+                        image_bytes + static_cast<std::size_t>(image.tls_file_offset),
+                        static_cast<std::size_t>(image.tls_file_size));
+        }
+        result.tls_memory_size = image.tls_memory_size;
+        result.tls_alignment = image.tls_alignment > 1 ? image.tls_alignment : 1;
     }
 
     // Phase 2: apply the supported relocation subset while mappings are RW.
