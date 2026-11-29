@@ -36,7 +36,7 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 ## Not implemented yet
 
 - Full guest module loading and execution: segment mapping/protection, relocations, TLS, exception and syscall compatibility.
-- Nintendo Switch NSO/NRO/KIP container parsing and module loading. Standard ELF validation is an engineering foundation, not a Switch game/package loader.
+- Bounded NSO0/NRO0 fixed-header inspection: validates magic, header size, segment file/memory ranges, overlap, flags, declared NRO file size, build ID and compressed NSO stored sizes. It does not decompress NSO segments, parse KIP, load modules or launch games. Standard ELF validation alone is not a Switch game/package loader.
 - Guest AArch64 thread context and lifecycle data model (GPRs, SIMD/FP state, SP, PC, PSTATE, guest TP value, stack bounds, and lifecycle states), owning both stack and TLS guest mappings.
 - RAII guest stack and TLS mappings with guest permissions and a guarded execution-entry check. A host/guest boundary contract validates guest state but deliberately refuses native entry because guest memory is still vector-backed, not host-executable; no host register save/restore or TPIDR_EL0 switch exists yet.
 - Targeted CPU/ABI translation for demonstrated incompatibilities.
