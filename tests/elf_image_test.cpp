@@ -16,7 +16,7 @@ static std::vector<std::uint8_t> make_valid_elf() {
     header.e_type = ET_DYN;
     header.e_machine = EM_AARCH64;
     header.e_version = EV_CURRENT;
-    header.e_entry = 0x1000;
+    header.e_entry = 0x100;
     header.e_phoff = sizeof(Elf64_Ehdr);
     header.e_ehsize = sizeof(Elf64_Ehdr);
     header.e_phentsize = sizeof(Elf64_Phdr);
