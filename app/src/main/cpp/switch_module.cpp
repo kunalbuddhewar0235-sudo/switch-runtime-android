@@ -252,7 +252,7 @@ SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
                                static_cast<std::size_t>(segment.file_size)), true);
             if (!ok) {
                 image.info = fail(std::move(image.info), "NSO LZ4 segment is malformed");
-                for (auto& output : image.segments) output.clear();
+                image.release_materialized_segments();
                 return image;
             }
         }
