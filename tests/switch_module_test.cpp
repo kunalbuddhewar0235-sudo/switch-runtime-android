@@ -41,6 +41,9 @@ int main() {
     assert(parsed.valid);
     assert(parsed.format == switchruntime::SwitchModuleFormat::Nso);
     assert(parsed.segments[2].memory_offset == 0x2000);
+    auto future_nso = nso;
+    put32(future_nso, 4, 1);
+    assert(!switchruntime::inspect_switch_module(future_nso.data(), future_nso.size()).valid);
     auto mod0_nso = nso;
     mod0_nso.resize(0x220, 0);
     put32(mod0_nso, 0x18, 0x30); // Text must contain the complete 0x1C-byte MOD0 header.
