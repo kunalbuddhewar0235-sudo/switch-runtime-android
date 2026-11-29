@@ -12,6 +12,7 @@
 #include <cerrno>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <sys/utsname.h>
 #include <cstdint>
 #include <cstring>
 
@@ -71,6 +72,14 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         return env->NewStringUTF(report.c_str());
     }
     report += std::to_string(page_size) + " bytes. ";
+    struct utsname kernel_info{};
+    if (::uname(&kernel_info) == 0) {
+        report += "Kernel: " + std::string(kernel_info.release) + "; ";
+        report += "Kernel build: " + std::string(kernel_info.version) + ". ";
+    } else {
+        report += "Kernel version: unavailable (uname errno " +
+                  std::to_string(errno) + "). ";
+    }
     report += (page_size == 4096)
         ? "GuestMemory page compatibility: supported. "
         : "GuestMemory page compatibility: UNSUPPORTED (currently requires 4096 bytes). ";
