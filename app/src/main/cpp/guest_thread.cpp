@@ -81,6 +81,7 @@ void GuestThread::exit() noexcept {
     context_.state = GuestThreadState::Exited;
     tls_mapping_ = GuestTlsMapping{};
     stack_ = GuestStack{};
+    initialized_ = false;
 }
 
 } // namespace switchruntime
