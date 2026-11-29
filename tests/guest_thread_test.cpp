@@ -58,6 +58,23 @@ int main() {
     assert(missing_tls_stack.valid()); // failed init must not consume ownership
     missing_tls_stack.reset();
 
+    // Stack and TLS mappings must belong to the same GuestMemory instance.
+    switchruntime::GuestMemory other_memory(ledger);
+    switchruntime::GuestTlsBlock cross_tls;
+    assert(allocator.allocate(cross_tls));
+    switchruntime::GuestTlsMapping cross_mapping;
+    assert(switchruntime::GuestTlsMapping::map(other_memory, 0x74000000, cross_tls,
+                                                cross_mapping));
+    switchruntime::GuestStack cross_stack;
+    assert(switchruntime::GuestStack::map(memory, 0x74001000, 0x1000, cross_stack));
+    switchruntime::GuestThread cross_thread;
+    assert(!cross_thread.initialize(0x40001000, std::move(cross_stack),
+                                    std::move(cross_mapping)));
+    assert(cross_stack.valid() && cross_mapping.valid());
+    cross_stack.reset();
+    cross_mapping.reset();
+    cross_tls = switchruntime::GuestTlsBlock{};
+
     switchruntime::GuestThread thread;
     assert(thread.initialize(0x40001000, std::move(stack), std::move(tls_mapping)));
     assert(!stack.valid());
