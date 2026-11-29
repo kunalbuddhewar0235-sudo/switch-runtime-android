@@ -62,7 +62,10 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         MemoryLedger ledger(1U << 20U, 1U << 20U);
         GuestMemory memory(ledger);
         constexpr std::uint64_t code_address = 0x40000000ULL;
-        constexpr std::uint64_t stack_address = 0x70000000ULL;
+        constexpr std::array<std::uint64_t, 8> stack_candidates{
+            0x70000000ULL, 0x72000000ULL, 0x73000000ULL, 0x74000000ULL,
+            0x75000000ULL, 0x76000000ULL, 0x68000000ULL, 0x69000000ULL
+        };
         constexpr std::array<std::uint64_t, 8> tls_candidates{
             0x71000000ULL, 0x72000000ULL, 0x73000000ULL, 0x74000000ULL,
             0x75000000ULL, 0x76000000ULL, 0x60000000ULL, 0x61000000ULL
@@ -100,9 +103,22 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         }
         if (!tls_mapped) return GuestEntryProbeStatus::TlsMappingFailed;
 
+        // Use a realistic 16 KiB guest stack and retry collision-safe VAs.
+        // Never overlap the already-mapped guest TLS region.
+        constexpr std::size_t guest_stack_size = 4 * page_size;
         GuestStack stack;
-        if (!GuestStack::map(memory, stack_address, page_size, stack))
-            return GuestEntryProbeStatus::StackMappingFailed;
+        bool stack_mapped = false;
+        for (const candidate : stack_candidates) {
+            const auto tls_begin = tls_mapping.address();
+            const auto tls_end = tls_begin + tls_mapping.region_size();
+            const auto stack_end = candidate + guest_stack_size;
+            if (candidate < tls_end && tls_begin < stack_end) continue;
+            if (GuestStack::map(memory, candidate, guest_stack_size, stack)) {
+                stack_mapped = true;
+                break;
+            }
+        }
+        if (!stack_mapped) return GuestEntryProbeStatus::StackMappingFailed;
         GuestThread thread;
         if (!thread.initialize(code_address, std::move(stack),
                                std::move(tls_mapping)) ||
