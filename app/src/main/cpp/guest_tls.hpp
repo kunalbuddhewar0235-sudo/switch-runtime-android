@@ -57,6 +57,7 @@ private:
     MemoryLedger& ledger_;
     std::vector<std::uint8_t> template_;
     std::size_t alignment_ = 1;
+    std::uint64_t virtual_address_ = 0;
     bool valid_ = false;
 };
 
