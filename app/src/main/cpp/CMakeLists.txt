@@ -7,6 +7,7 @@ add_library(switchruntime SHARED
     guest_memory.cpp
     guest_tls.cpp
     guest_thread.cpp
+    guest_stack.cpp
     native_abi.cpp
     vulkan_backend.cpp
     elf_image.cpp
