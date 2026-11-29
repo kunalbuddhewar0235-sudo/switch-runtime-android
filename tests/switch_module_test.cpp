@@ -35,6 +35,29 @@ int main() {
     assert(parsed.valid);
     assert(parsed.format == switchruntime::SwitchModuleFormat::Nso);
     assert(parsed.segments[2].memory_offset == 0x2000);
+    auto mod0_nso = nso;
+    put32(mod0_nso, 4, 0x10);
+    std::memcpy(mod0_nso.data() + 0x110, "MOD0", 4);
+    put32(mod0_nso, 0x114, 0x1FF0); // .dynamic at guest VA 0x2000
+    put32(mod0_nso, 0x118, 0x2010); // BSS starts at 0x2020
+    put32(mod0_nso, 0x11C, 0x3010); // BSS ends at 0x3020
+    switchruntime::MemoryLedger mod_ledger(16 * 4096, 16 * 4096);
+    auto mod_image = switchruntime::load_switch_module(
+        mod0_nso.data(), mod0_nso.size(), mod_ledger);
+    assert(mod_image.info.valid);
+    auto mod_info = switchruntime::inspect_switch_module_dynamic(mod_image);
+    assert(mod_info.valid);
+    assert(mod_info.mod0_address == 0x10);
+    assert(mod_info.dynamic_address == 0x2000);
+    assert(mod_info.bss_start == 0x2020 && mod_info.bss_end == 0x3020);
+    auto invalid_mod0 = mod0_nso;
+    put32(invalid_mod0, 4, 0xFFFFFFF0);
+    auto invalid_image = switchruntime::load_switch_module(
+        invalid_mod0.data(), invalid_mod0.size(), mod_ledger);
+    assert(invalid_image.info.valid);
+    assert(!switchruntime::inspect_switch_module_dynamic(invalid_image).valid);
+    mod_image.release_materialized_segments();
+    invalid_image.release_materialized_segments();
     auto dynamic_nso = nso;
     put32(dynamic_nso, 0x90, 4);
     put32(dynamic_nso, 0x94, 4);
