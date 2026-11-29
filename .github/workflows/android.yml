@@ -28,6 +28,8 @@ jobs:
           ./elf-image-test
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/elf_loader_test.cpp app/src/main/cpp/elf_loader.cpp app/src/main/cpp/elf_image.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o elf-loader-test
           ./elf-loader-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/elf_relocation_test.cpp app/src/main/cpp/elf_loader.cpp app/src/main/cpp/elf_image.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o elf-relocation-test
+          ./elf-relocation-test
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
