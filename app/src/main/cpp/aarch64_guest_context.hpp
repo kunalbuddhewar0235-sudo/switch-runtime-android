@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <csignal>
 
 namespace switchruntime {
 
@@ -19,6 +20,9 @@ extern "C" std::uint64_t switchruntime_aarch64_guest_context_call(
 
 extern "C" const std::uint8_t switchruntime_guest_register_pattern_start[];
 extern "C" const std::uint8_t switchruntime_guest_register_pattern_end[];
+extern "C" void switchruntime_aarch64_guest_signal_handler(
+    int, siginfo_t*, void*) noexcept;
+extern "C" void switchruntime_aarch64_guest_signal_return() noexcept;
 #endif
 
 } // namespace switchruntime
