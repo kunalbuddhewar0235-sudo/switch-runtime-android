@@ -10,6 +10,15 @@
 .type switchruntime_aarch64_guest_signal_handler, %function
 switchruntime_aarch64_guest_signal_handler:
     bti     c
+    // sigaction is process-wide. Only treat this as a guest signal when x18
+    // matches the single active guest frame; otherwise chain the prior host
+    // handler without touching the host TPIDR_EL0.
+    adrp    x9, switchruntime_guest_active_frame
+    ldr     x9, [x9, :lo12:switchruntime_guest_active_frame]
+    cbz     x9, .Lhost_passthrough
+    cmp     x9, x18
+    b.ne    .Lhost_passthrough
+
     stp     x29, x30, [sp, #-16]!
     stp     x19, x20, [sp, #-16]!
     stp     x21, x22, [sp, #-16]!
@@ -34,6 +43,22 @@ switchruntime_aarch64_guest_signal_handler:
     msr     tpidr_el0, x23
 
     ldp     x23, x24, [sp], #16
+    ldp     x21, x22, [sp], #16
+    ldp     x19, x20, [sp], #16
+    ldp     x29, x30, [sp], #16
+    ret
+
+.Lhost_passthrough:
+    stp     x29, x30, [sp, #-16]!
+    stp     x19, x20, [sp, #-16]!
+    stp     x21, x22, [sp, #-16]!
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    mov     x0, x19
+    mov     x1, x20
+    mov     x2, x21
+    bl      switchruntime_guest_signal_passthrough
     ldp     x21, x22, [sp], #16
     ldp     x19, x20, [sp], #16
     ldp     x29, x30, [sp], #16
