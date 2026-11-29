@@ -38,6 +38,8 @@ jobs:
           ./guest-thread-test
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_worker_test.cpp app/src/main/cpp/guest_worker.cpp -o guest-worker-test
           ./guest-worker-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/signal_probe_test.cpp app/src/main/cpp/signal_probe.cpp app/src/main/cpp/guest_worker.cpp -o signal-probe-test
+          ./signal-probe-test
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/switch_module_test.cpp app/src/main/cpp/switch_module.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o switch-module-test
           ./switch-module-test
       - uses: android-actions/setup-android@v3
