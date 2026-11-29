@@ -45,7 +45,7 @@ int main() {
     put32(future_nso, 4, 1);
     assert(!switchruntime::inspect_switch_module(future_nso.data(), future_nso.size()).valid);
     auto mod0_nso = nso;
-    mod0_nso.resize(0x220, 0);
+    mod0_nso.resize(0x1180, 0);
     put32(mod0_nso, 0x18, 0x50); // Text contains MOD0 and LNY extension records.
     put32(mod0_nso, 0x20, 0x160);
     put32(mod0_nso, 0x30, 0x180);
