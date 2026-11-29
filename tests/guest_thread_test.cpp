@@ -84,6 +84,8 @@ int main() {
     thread.exit();
     assert(thread.context().state == switchruntime::GuestThreadState::Exited);
     assert(!thread.tls_mapping().valid());
+    assert(!thread.initialized());
+    assert(!thread.make_runnable());
     assert(ledger.snapshot().guest_used_bytes == 4096 + bad_tls.size() + allocator.alignment() - 1);
     bad_tls = switchruntime::GuestTlsBlock{};
     assert(ledger.snapshot().guest_used_bytes == 4096);
