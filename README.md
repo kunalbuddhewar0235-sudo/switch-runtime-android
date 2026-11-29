@@ -36,7 +36,7 @@ This is a hybrid compatibility/translation runtime, not a console emulator.
 ## Not implemented yet
 
 - Full guest module loading and execution: segment mapping/protection, relocations, TLS, exception and syscall compatibility.
-- Bounded NSO0/NRO0 inspection and segment materialization: validates headers/ranges, then copies uncompressed segments or decodes bounded raw-LZ4 NSO blocks into zero-initialized segment buffers. Malformed compressed streams are rejected. It does not parse KIP, perform module relocations/import resolution, or launch games. Standard ELF validation alone is not a Switch game/package loader.
+- Bounded NSO0/NRO0 inspection and segment materialization: validates fixed headers and file/memory ranges, copies uncompressed segments or decodes bounded raw-LZ4 NSO blocks, and charges temporary segment buffers to the runtime memory ledger. NSO dynamic string/symbol extents are extracted and checked against rodata bounds. NRO header version, file size, flags, build ID, and BSS offsets are parsed from their defined fields. Module BSS is mapped as zero-initialized memory contiguous after the data segment, with guest-memory accounting and rollback. NSO execute-only text flag is reflected in guest page permissions. ZBIC-compressed NSO, KIP, actual MOD0/dynamic-table relocation processing, import resolution, and game launch remain unsupported. Standard ELF validation alone is not a Switch game/package loader.
 - Guest AArch64 thread context and lifecycle data model (GPRs, SIMD/FP state, SP, PC, PSTATE, guest TP value, stack bounds, and lifecycle states), owning both stack and TLS guest mappings.
 - RAII guest stack and TLS mappings with guest permissions and a guarded execution-entry check. A host/guest boundary contract validates guest state but deliberately refuses native entry because guest memory is still vector-backed, not host-executable; no host register save/restore or TPIDR_EL0 switch exists yet.
 - Targeted CPU/ABI translation for demonstrated incompatibilities.
@@ -57,9 +57,9 @@ Requires Android SDK 35 and NDK 27.2.12479018. GitHub Actions builds the debug A
 
 ## Next implementation order
 
-1. Verify the Android build and live Vulkan probe on the target phone.
-2. Implement an ELF64/AArch64 loader with validation, relocation support, and explicit native-execution eligibility checks.
-3. Add only the required ABI/syscall bridges; retain direct native execution for compatible code.
+1. Validate NSO/NRO MOD0 and dynamic relocation metadata against real, legally obtained module fixtures; add bounded relocation/import parsing without claiming symbol resolution.
+2. Implement only verified AArch64 relative relocations and explicit module lifecycle/rollback semantics.
+3. Add only required ABI/syscall bridges; retain direct native execution for compatible code.
 4. Implement NVN command decoding and Maxwell shader translation to Vulkan.
 5. Add Vulkan device, memory, pipeline, synchronization, and presentation paths.
 6. Add telemetry-driven DRS and validate on Adreno 810.
