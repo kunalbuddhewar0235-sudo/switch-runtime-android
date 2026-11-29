@@ -49,17 +49,23 @@ int main() {
     assert(small_memory.region_count() == 0);
     assert(small_ledger.snapshot().guest_used_bytes == 0);
 
-    // Overlapping page ranges are rejected during preflight, before mapping.
+    // Two PT_LOAD segments share the first page. The shared page receives
+    // RX (union), while the second page remains read-only and non-executable.
     auto overlapping = image;
     overlapping.has_tls_segment = false;
-    overlapping.load_segments.push_back({0x800, 4096, 0, 16, 4096, 5});
+    overlapping.load_segments.push_back({0x800, 4096, 0, 16, 4096, 4}); // PF_R
     switchruntime::MemoryLedger overlap_ledger(16384, 8192);
     switchruntime::GuestMemory overlap_memory(overlap_ledger);
     const auto overlap_result = switchruntime::load_elf_segments(
         bytes.data(), bytes.size(), overlapping, overlap_memory);
-    assert(!overlap_result.loaded);
-    assert(overlap_memory.region_count() == 0);
-    assert(overlap_ledger.snapshot().guest_used_bytes == 0);
+    assert(overlap_result.loaded);
+    assert(overlap_memory.region_count() == 1);
+    assert(overlap_ledger.snapshot().guest_used_bytes == 8192);
+    std::uint32_t instruction = 0;
+    assert(overlap_memory.fetch_u32(0x40000000ULL, instruction));
+    assert(!overlap_memory.fetch_u32(0x40001000ULL, instruction));
+    assert(overlap_memory.read(0x40001000ULL, &copied, 1));
+    assert(!overlap_memory.write(0x40001000ULL, &copied, 1));
 
     return 0;
 }
