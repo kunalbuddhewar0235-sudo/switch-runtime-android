@@ -151,19 +151,43 @@ int main() {
     std::memcpy(nro.data() + 0x10, "NRO0", 4);
     put32(nro, 0x14, 0);
     put32(nro, 0x18, static_cast<std::uint32_t>(nro.size()));
-    put32(nro, 0x20, 0x100);
-    put32(nro, 0x24, 0x20);
-    put32(nro, 0x28, 0x120);
+    put32(nro, 0x20, 0x000); // NRO text starts at file/image offset zero.
+    put32(nro, 0x24, 0x100); // Includes the embedded 0x80-byte NRO header.
+    put32(nro, 0x28, 0x100);
     put32(nro, 0x2C, 0x20);
-    put32(nro, 0x30, 0x140);
+    put32(nro, 0x30, 0x120);
     put32(nro, 0x34, 0x20);
     put32(nro, 0x38, 0x800);
+    put32(nro, 0x70, 4); // dynstr offset relative to rodata.
+    put32(nro, 0x74, 4);
+    put32(nro, 0x78, 8); // dynsym offset relative to rodata.
+    put32(nro, 0x7C, 8);
     auto nro_parsed = switchruntime::inspect_switch_module(nro.data(), nro.size());
     assert(nro_parsed.valid);
     assert(nro_parsed.format == switchruntime::SwitchModuleFormat::Nro);
-    assert(nro_parsed.segments[1].file_offset == 0x120);
+    assert(nro_parsed.segments[0].file_offset == 0);
+    assert(nro_parsed.segments[0].memory_size == 0x100);
+    assert(nro_parsed.segments[1].file_offset == 0x100);
     assert(nro_parsed.version == 0);
     assert(nro_parsed.bss_size == 0x800);
+    assert(nro_parsed.has_dynamic_metadata);
+    assert(nro_parsed.dynstr_offset == 4 && nro_parsed.dynstr_size == 4);
+    assert(nro_parsed.dynsym_offset == 8 && nro_parsed.dynsym_size == 8);
+
+    // NRO start stub's +4 word is the image-relative MOD0 offset.
+    put32(nro, 4, 0x80);
+    std::memcpy(nro.data() + 0x80, "MOD0", 4);
+    put32(nro, 0x84, 0x80);  // .dynamic at image VA 0x100.
+    put32(nro, 0x88, 0xC0);  // BSS starts at 0x140.
+    put32(nro, 0x8C, 0x8C0); // BSS ends at 0x940.
+    switchruntime::MemoryLedger nro_ledger(16 * 4096, 16 * 4096);
+    auto loaded_nro = switchruntime::load_switch_module(nro.data(), nro.size(), nro_ledger);
+    assert(loaded_nro.info.valid);
+    auto nro_mod = switchruntime::inspect_switch_module_dynamic(loaded_nro);
+    assert(nro_mod.valid);
+    assert(nro_mod.mod0_address == 0x80);
+    assert(nro_mod.dynamic_address == 0x100);
+    loaded_nro.release_materialized_segments();
 
     auto truncated = nro;
     put32(truncated, 0x18, 0x1000);
