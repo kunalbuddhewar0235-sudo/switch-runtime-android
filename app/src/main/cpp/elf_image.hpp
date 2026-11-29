@@ -22,6 +22,8 @@ struct ElfImageInfo {
     std::uint64_t load_bias = 0;
     bool has_dynamic_segment = false;
     bool has_tls_segment = false;
+    std::uint64_t dynamic_virtual_address = 0;
+    std::uint64_t dynamic_file_size = 0;
     std::vector<ElfLoadSegment> load_segments;
     std::string error;
 
