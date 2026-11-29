@@ -25,6 +25,8 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_memory_test.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o guest-memory-test
           ./guest-memory-test
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
