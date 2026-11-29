@@ -36,6 +36,11 @@ int main() {
     assert(parsed.format == switchruntime::SwitchModuleFormat::Nso);
     assert(parsed.segments[2].memory_offset == 0x2000);
     auto mod0_nso = nso;
+    mod0_nso.resize(0x220, 0);
+    put32(mod0_nso, 0x18, 0x30); // Text must contain the complete 0x1C-byte MOD0 header.
+    put32(mod0_nso, 0x20, 0x130);
+    put32(mod0_nso, 0x30, 0x150);
+    put32(mod0_nso, 0x60, 0x30);
     put32(mod0_nso, 4, 0x10);
     std::memcpy(mod0_nso.data() + 0x110, "MOD0", 4);
     put32(mod0_nso, 0x114, 0x1FF0); // .dynamic at guest VA 0x2000
@@ -70,6 +75,10 @@ int main() {
     assert(dynamic_info.dynsym_offset == 8 && dynamic_info.dynsym_size == 8);
     put32(dynamic_nso, 0x94, 0x100);
     assert(!switchruntime::inspect_switch_module(dynamic_nso.data(), dynamic_nso.size()).valid);
+
+    auto hash_flag_nso = nso;
+    put32(hash_flag_nso, 0x0C, 1U << 3); // Hash verification is required but not implemented.
+    assert(!switchruntime::inspect_switch_module(hash_flag_nso.data(), hash_flag_nso.size()).valid);
 
     auto bad_nso = nso;
     put32(bad_nso, 0x0C, 1U); // Mark text segment compressed.
