@@ -3,6 +3,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <stdexcept>
 #include <utility>
 
 namespace switchruntime {
@@ -83,6 +84,10 @@ bool GuestTlsAllocator::allocate(GuestTlsBlock& output) const {
     try {
         std::vector<std::uint8_t> storage(charged, 0);
         const auto base = reinterpret_cast<std::uintptr_t>(storage.data());
+        if (base > std::numeric_limits<std::uintptr_t>::max() - padding) {
+            ledger_.release_guest(charged);
+            return false;
+        }
         const auto aligned = (base + padding) & ~static_cast<std::uintptr_t>(padding);
         const auto offset = static_cast<std::size_t>(aligned - base);
         std::memcpy(storage.data() + offset, template_.data(), template_.size());
@@ -95,6 +100,9 @@ bool GuestTlsAllocator::allocate(GuestTlsBlock& output) const {
         output.ledger_ = &ledger_;
         return true;
     } catch (const std::bad_alloc&) {
+        ledger_.release_guest(charged);
+        return false;
+    } catch (const std::length_error&) {
         ledger_.release_guest(charged);
         return false;
     }
