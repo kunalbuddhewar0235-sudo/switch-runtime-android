@@ -63,8 +63,8 @@ public:
             return {GuestBoundaryStatus::EntryNotExecutable, {}};
         const auto& tls = thread.tls_mapping();
         if (guest.guest_tp == 0 || !tls.valid() || tls.address() != guest.guest_tp ||
-            !memory.check_access(guest.guest_tp, tls.size(), GuestPermission::Read) ||
-            !memory.check_access(guest.guest_tp, tls.size(), GuestPermission::Write))
+            !memory.check_access(guest.guest_tp, tls.region_size(), GuestPermission::Read) ||
+            !memory.check_access(guest.guest_tp, tls.region_size(), GuestPermission::Write))
             return {GuestBoundaryStatus::GuestTlsNotMapped, {}};
 
         GuestHostBoundary boundary{};
