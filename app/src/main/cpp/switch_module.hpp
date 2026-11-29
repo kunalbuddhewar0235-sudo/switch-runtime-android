@@ -19,6 +19,21 @@ struct SwitchModuleSegment {
     std::uint64_t memory_size = 0;
 };
 
+struct SwitchModuleDynamicInfo {
+    bool valid = false;
+    std::uint64_t mod0_address = 0;
+    std::uint64_t dynamic_address = 0;
+    std::uint64_t bss_start = 0;
+    std::uint64_t bss_end = 0;
+    std::uint64_t eh_frame_start = 0;
+    std::uint64_t eh_frame_end = 0;
+    std::uint64_t rela_address = 0;
+    std::uint64_t rela_size = 0;
+    std::uint64_t relr_address = 0;
+    std::uint64_t relr_size = 0;
+    std::string error;
+};
+
 struct SwitchModuleInfo {
     bool valid = false;
     SwitchModuleFormat format = SwitchModuleFormat::Nso;
@@ -91,7 +106,7 @@ SwitchModuleImage load_switch_module(const std::uint8_t* bytes,
                                      std::size_t size,
                                      MemoryLedger& ledger) noexcept;
 
-SwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
+SwitchModuleDynamicInfo inspect_switch_module_dynamic(const SwitchModuleImage& image) noexcept;\n\nSwitchModuleInfo inspect_switch_module(const std::uint8_t* bytes,
                                        std::size_t size) noexcept;
 
 } // namespace switchruntime
