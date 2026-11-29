@@ -41,6 +41,6 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
-    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, and AArch64 RELATIVE RELA relocations: implemented. Symbol-based relocations, TLS, syscall bridges, and guest entry execution: not yet enabled.";
+    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, and AArch64 RELATIVE RELA relocations and zero-filled TLS template preparation: implemented. Per-thread TLS block allocation, guest TPIDR setup, symbol-based relocations, syscall bridges, and guest entry execution: not yet enabled.";
     return env->NewStringUTF(status);
 }
