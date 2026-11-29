@@ -415,6 +415,7 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         return out;
     }
     bool terminated = false;
+    std::size_t dynamic_table_size = 0;
     bool have_rela = false, have_relasz = false, have_relaent = false;
     bool have_relr = false, have_relrsz = false, have_relrent = false;
     std::uint64_t rela_entry_size = 0, relr_entry_size = 0;
@@ -425,7 +426,11 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
         std::uint64_t value = 0;
         std::memcpy(&tag, entry, sizeof(tag));
         std::memcpy(&value, entry + 8, sizeof(value));
-        if (tag == 0) { terminated = true; break; }
+        if (tag == 0) {
+            terminated = true;
+            dynamic_table_size = (i + 1) * 16;
+            break;
+        }
         switch (tag) {
             case 7:
                 if (have_rela) { out.error = "Duplicate DT_RELA entry"; return out; }
@@ -578,6 +583,21 @@ SwitchModuleDynamicInfo inspect_switch_module_dynamic(
                 return out;
             }
             where += kRelrBitmapSpan;
+        }
+    }
+    const auto overlaps_metadata = [&out, &dynamic_table_size](std::uint64_t target) noexcept {
+        return ranges_overlap(target, 8, out.mod0_address, 0x1C) ||
+            ranges_overlap(target, 8, out.dynamic_address, dynamic_table_size) ||
+            (out.rela_size != 0 &&
+             ranges_overlap(target, 8, out.rela_address, out.rela_size)) ||
+            (out.relr_size != 0 &&
+             ranges_overlap(target, 8, out.relr_address, out.relr_size));
+    };
+    for (const auto& relocation : out.relocations) {
+        if (overlaps_metadata(relocation.target)) {
+            out.error = "Switch relocation overlaps module metadata";
+            out.relocations.clear();
+            return out;
         }
     }
     std::sort(out.relocations.begin(), out.relocations.end(),
