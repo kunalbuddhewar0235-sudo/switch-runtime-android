@@ -63,9 +63,9 @@ int main() {
     assert(!thread.mark_running());
     assert(thread.make_runnable());
     const auto gate = switchruntime::GuestExecutionGate::inspect(thread, memory);
-    assert(gate.status == switchruntime::GuestEntryStatus::NativeExecutableMappingUnavailable);
+    assert(gate.status == switchruntime::GuestEntryStatus::NativeContextBackendUnavailable);
     assert(gate.first_instruction == nop);
-    const auto boundary = switchruntime::GuestContextBoundary::prepare(thread);
+    const auto boundary = switchruntime::GuestContextBoundary::prepare(thread, memory);
     assert(boundary.status == switchruntime::GuestBoundaryStatus::NativeBackendUnavailable);
     assert(boundary.boundary.guest_state_validated);
     assert(boundary.boundary.guest_thread_pointer == 0x71000000);
