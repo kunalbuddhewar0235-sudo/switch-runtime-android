@@ -19,6 +19,11 @@ int main() {
     assert(memory.write(0x10000, &word, sizeof(word)));
     std::uint32_t fetched = 0;
     assert(memory.fetch_u32(0x10000, fetched) && fetched == word);
+    assert(memory.protect_page(0x10000, GuestPermission::Read));
+    assert(!memory.write(0x10000, &word, sizeof(word)));
+    assert(memory.read(0x10000, &fetched, sizeof(fetched)));
+    assert(memory.protect_page(0x10000, GuestPermission::Read | GuestPermission::Write | GuestPermission::Execute));
+    assert(memory.write(0x10000, &word, sizeof(word)));
     assert(memory.unmap(0x10000));
     assert(!memory.unmap(0x10000));
     assert(ledger.snapshot().guest_used_bytes == 0);
