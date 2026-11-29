@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "guest_memory.hpp"
+
 namespace switchruntime {
 
 enum class SwitchModuleFormat : std::uint8_t { Nso, Nro };
@@ -35,6 +37,31 @@ struct SwitchModuleImage {
     SwitchModuleInfo info;
     std::array<std::vector<std::uint8_t>, 3> segments;
 };
+
+// Owns the GuestMemory mappings for a materialized module. Destruction rolls
+// back every mapped segment and releases its guest-memory ledger reservation.
+class SwitchModuleMapping final {
+public:
+    SwitchModuleMapping() = default;
+    ~SwitchModuleMapping();
+    SwitchModuleMapping(const SwitchModuleMapping&) = delete;
+    SwitchModuleMapping& operator=(const SwitchModuleMapping&) = delete;
+    std::uint64_t segment_address(std::size_t index) const noexcept;
+    bool active() const noexcept;
+
+private:
+    friend bool map_switch_module(const SwitchModuleImage&, GuestMemory&,
+                                  SwitchModuleMapping&) noexcept;
+    void reset() noexcept;
+    GuestMemory* memory_ = nullptr;
+    std::array<std::uint64_t, 3> addresses_{};
+    std::array<bool, 3> mapped_{};
+};
+
+// Maps all three segments transactionally. Guest addresses must be page-aligned;
+// temporary RW mappings are populated, then reduced to segment permissions.
+bool map_switch_module(const SwitchModuleImage& image, GuestMemory& memory,
+                       SwitchModuleMapping& mapping) noexcept;
 
 // Parses and materializes each segment. Compressed NSO segments use the
 // bounded raw-LZ4 block decoder; uncompressed NSO and NRO segments are copied.
