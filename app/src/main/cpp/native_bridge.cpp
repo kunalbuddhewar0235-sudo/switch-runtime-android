@@ -4,6 +4,7 @@
 #include "native_abi.hpp"
 #include "vulkan_backend.hpp"
 #include "aarch64_host_boundary.hpp"
+#include "guest_worker.hpp"
 
 #include <string>
 #include <cerrno>
@@ -148,6 +149,22 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         report += " Probe mapping released.";
     } else {
         report += " WARNING: probe munmap failed (errno " + std::to_string(errno) + ").";
+    }
+
+    // Capture host TPIDR_EL0 on the dedicated worker while it remains in
+    // ordinary Bionic execution. This diagnostic never switches the register.
+    switchruntime::GuestWorker worker;
+    if (worker.start()) {
+#if defined(__aarch64__)
+        report += worker.host_thread_pointer() != 0
+            ? "Dedicated worker host TPIDR_EL0 capture: PASS. "
+            : "Dedicated worker host TPIDR_EL0 capture: FAIL (zero value). ";
+#else
+        report += "Dedicated worker host TPIDR_EL0 capture: SKIPPED (non-AArch64). ";
+#endif
+        worker.stop();
+    } else {
+        report += "Dedicated worker host TPIDR_EL0 capture: FAIL (worker startup). ";
     }
 
     // Verify the actual GuestMemory mapping strategy at the normal ET_DYN
