@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guest_thread.hpp"
+#include "guest_memory.hpp"
 
 #include <cstdint>
 #include <limits>
@@ -27,6 +28,9 @@ enum class GuestBoundaryStatus : std::uint8_t {
     ThreadNotRunnable,
     InvalidGuestStack,
     InvalidGuestEntry,
+    GuestStackNotMapped,
+    GuestTlsNotMapped,
+    EntryNotExecutable,
     NativeBackendUnavailable
 };
 
@@ -39,7 +43,7 @@ struct GuestBoundaryCheck {
 // before this boundary can transfer control; this prevents unsafe C++ jumps.
 class GuestContextBoundary final {
 public:
-    static GuestBoundaryCheck prepare(const GuestThread& thread) noexcept {
+    static GuestBoundaryCheck prepare(const GuestThread& thread, const GuestMemory& memory) noexcept {
         const auto& guest = thread.context();
         if (!thread.initialized() || guest.state != GuestThreadState::Runnable)
             return {GuestBoundaryStatus::ThreadNotRunnable, {}};
@@ -51,6 +55,17 @@ public:
             return {GuestBoundaryStatus::InvalidGuestStack, {}};
         if (guest.pc == 0 || (guest.pc & 3U) != 0)
             return {GuestBoundaryStatus::InvalidGuestEntry, {}};
+
+        if (!memory.check_access(guest.sp - 16, 16, GuestPermission::Write))
+            return {GuestBoundaryStatus::GuestStackNotMapped, {}};
+        std::uint32_t first_instruction = 0;
+        if (!memory.fetch_u32(guest.pc, first_instruction))
+            return {GuestBoundaryStatus::EntryNotExecutable, {}};
+        const auto& tls = thread.tls_mapping();
+        if (guest.guest_tp == 0 || !tls.valid() || tls.address() != guest.guest_tp ||
+            !memory.check_access(guest.guest_tp, tls.size(), GuestPermission::Read) ||
+            !memory.check_access(guest.guest_tp, tls.size(), GuestPermission::Write))
+            return {GuestBoundaryStatus::GuestTlsNotMapped, {}};
 
         GuestHostBoundary boundary{};
         boundary.guest_stack_pointer = guest.sp;
