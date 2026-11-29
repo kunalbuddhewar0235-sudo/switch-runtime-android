@@ -37,6 +37,15 @@ int main() {
     put32(bad_nso, 0x60, 0x1000);
     assert(!switchruntime::inspect_switch_module(bad_nso.data(), bad_nso.size()).valid);
 
+    auto compressed_nso = nso;
+    put32(compressed_nso, 0x0C, 1U);
+    put32(compressed_nso, 0x60, 0x10);
+    auto compressed_info = switchruntime::inspect_switch_module(
+        compressed_nso.data(), compressed_nso.size());
+    assert(compressed_info.valid);
+    assert(compressed_info.segments[0].file_size == 0x10);
+    assert(compressed_info.segments[0].memory_size == 0x20);
+
     std::vector<std::uint8_t> nro(0x200, 0);
     std::memcpy(nro.data() + 0x10, "NRO0", 4);
     put32(nro, 0x14, static_cast<std::uint32_t>(nro.size()));
