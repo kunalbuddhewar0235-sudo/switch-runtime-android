@@ -51,10 +51,10 @@ bool run_guest_entry_roundtrip_probe() noexcept {
         if (!memory.map(code_address, page_size,
                         GuestPermission::Read | GuestPermission::Write))
             return false;
-        // BTI c; MOV W0,#42; RET. No memory access, SVC, TLS access, or branch
-        // outside this fixed test stub.
-        constexpr std::array<std::uint32_t, 3> code{
-            0xD503245FU, 0x52800540U, 0xD65F03C0U
+        // BTI c; MRS X1,TPIDR_EL0; MOV W0,#42; RET. No memory access, SVC,
+        // or branch outside this fixed test stub.
+        constexpr std::array<std::uint32_t, 4> code{
+            0xD503245FU, 0xD53BD041U, 0x52800540U, 0xD65F03C0U
         };
         if (!memory.write(code_address, code.data(), sizeof(code)) ||
             !memory.protect(code_address,
@@ -88,16 +88,19 @@ bool run_guest_entry_roundtrip_probe() noexcept {
             ::pthread_sigmask(SIG_SETMASK, &all_signals, &previous_mask) != 0)
             return false;
 
+        auto& guest_context = thread.context_for_runtime();
+        guest_context.x[0] = guest_context.guest_tp;
         const std::uint64_t host_tp_before = read_thread_pointer();
         const std::uint64_t result =
-            switchruntime_aarch64_guest_entry_probe(&thread.context_for_runtime());
+            switchruntime_aarch64_guest_entry_probe(&guest_context);
         const std::uint64_t host_tp_after = read_thread_pointer();
 
         const int restore_result =
             ::pthread_sigmask(SIG_SETMASK, &previous_mask, nullptr);
         return restore_result == 0 && host_tp_before != 0 &&
                host_tp_before == host_tp_after && result == 42 &&
-               thread.context().x[0] == 42;
+               thread.context().x[0] == 42 &&
+               thread.context().x[1] == thread.context().guest_tp;
     } catch (...) {
         return false;
     }
