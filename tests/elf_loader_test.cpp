@@ -25,6 +25,7 @@ int main() {
     assert(loaded.entry_point == 0x40000040ULL);
     assert(loaded.tls_memory_size == 16);
     assert(loaded.tls_alignment == 16);
+    assert(loaded.tls_virtual_address == 0);
     assert(loaded.tls_template.size() == 16);
     assert(loaded.tls_template[0] == 0xA5);
     assert(loaded.tls_template[3] == 0xA5);
