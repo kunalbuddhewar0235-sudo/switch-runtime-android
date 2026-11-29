@@ -5,6 +5,27 @@
 
 namespace switchruntime {
 
+GuestThread::GuestThread(GuestThread&& other) noexcept
+    : context_(other.context_), tls_(std::move(other.tls_)),
+      stack_(std::move(other.stack_)), initialized_(other.initialized_) {
+    other.initialized_ = false;
+    other.context_ = GuestAarch64Context{};
+    other.context_.state = GuestThreadState::Exited;
+}
+
+GuestThread& GuestThread::operator=(GuestThread&& other) noexcept {
+    if (this == &other) return *this;
+    exit();
+    context_ = other.context_;
+    tls_ = std::move(other.tls_);
+    stack_ = std::move(other.stack_);
+    initialized_ = other.initialized_;
+    other.initialized_ = false;
+    other.context_ = GuestAarch64Context{};
+    other.context_.state = GuestThreadState::Exited;
+    return *this;
+}
+
 bool GuestThread::initialize(std::uint64_t entry_point,
                              GuestStack&& stack,
                              std::uint64_t guest_tls_address,
