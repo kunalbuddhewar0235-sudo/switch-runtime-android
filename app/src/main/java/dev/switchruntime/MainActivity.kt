@@ -23,13 +23,13 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 20)
             })
         }
-        addLine("Switch Runtime", 26f)
-        addLine("Independent Android runtime foundation")
+        addLine("Switch Translation Runtime", 26f)
+        addLine("Native-first ARM64 execution with targeted compatibility translation")
         addLine("Build: 0.1.0-dev")
         addLine("Native core: " + nativeRuntimeVersion())
         addLine(nativeMemoryBudgetSummary())
-        addLine("Status: foundation only. No game execution or rendering backend is available yet.")
-        addLine("Next: guest address space, ARM64 execution, Horizon services, and Vulkan/NVN.")
+        addLine("Status: foundation only. Native guest execution bridge and Vulkan graphics translation are not implemented yet.")
+        addLine("Policy: run compatible code and APIs natively; bridge or translate only incompatible boundaries. NVN/Maxwell graphics require Vulkan translation for Adreno.")
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
