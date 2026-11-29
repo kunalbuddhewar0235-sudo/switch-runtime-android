@@ -29,9 +29,30 @@ extern "C" std::uint64_t switchruntime_aarch64_guest_entry_probe(
 
 } // namespace
 
-bool run_guest_entry_roundtrip_probe() noexcept {
+const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept {
+    switch (status) {
+        case GuestEntryProbeStatus::Pass: return "PASS";
+        case GuestEntryProbeStatus::CodeMapFailed: return "code mapping failed";
+        case GuestEntryProbeStatus::CodeWriteOrProtectFailed: return "code write or RX protection failed";
+        case GuestEntryProbeStatus::TlsAllocationFailed: return "guest TLS allocation failed";
+        case GuestEntryProbeStatus::TlsMappingFailed: return "guest TLS mapping failed";
+        case GuestEntryProbeStatus::StackMappingFailed: return "guest stack mapping failed";
+        case GuestEntryProbeStatus::ThreadInitializationFailed: return "guest thread initialization failed";
+        case GuestEntryProbeStatus::SignalMaskFailed: return "worker signal-mask setup failed";
+        case GuestEntryProbeStatus::HostThreadPointerZero: return "host TPIDR_EL0 was zero";
+        case GuestEntryProbeStatus::HostThreadPointerNotRestored: return "host TPIDR_EL0 was not restored";
+        case GuestEntryProbeStatus::GuestReturnValueMismatch: return "guest stub did not return 42";
+        case GuestEntryProbeStatus::ContextReturnRegisterMismatch: return "guest x0 return value was not saved";
+        case GuestEntryProbeStatus::GuestThreadPointerReadbackMismatch: return "guest TPIDR_EL0 readback mismatch";
+        case GuestEntryProbeStatus::SignalMaskRestoreFailed: return "worker signal-mask restore failed";
+        case GuestEntryProbeStatus::Exception: return "C++ exception in guest entry probe";
+    }
+    return "unknown guest entry probe status";
+}
+
+GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
 #if !defined(__aarch64__)
-    return false;
+    return GuestEntryProbeStatus::SignalMaskFailed;
 #else
     // Keep this diagnostic isolated: block asynchronous signals on the worker
     // during the short guest-TP window. Synchronous faults are not recoverable
@@ -46,7 +67,7 @@ bool run_guest_entry_roundtrip_probe() noexcept {
 
         if (!memory.map(code_address, page_size,
                         GuestPermission::Read | GuestPermission::Write))
-            return false;
+            return GuestEntryProbeStatus::CodeMapFailed;
         // BTI c; MRS X1,TPIDR_EL0; MOV W0,#42; RET. No memory access, SVC,
         // or branch outside this fixed test stub.
         constexpr std::array<std::uint32_t, 4> code{
@@ -55,7 +76,7 @@ bool run_guest_entry_roundtrip_probe() noexcept {
         if (!memory.write(code_address, code.data(), sizeof(code)) ||
             !memory.protect(code_address,
                             GuestPermission::Read | GuestPermission::Execute))
-            return false;
+            return GuestEntryProbeStatus::CodeWriteOrProtectFailed;
         __builtin___clear_cache(
             reinterpret_cast<char*>(static_cast<std::uintptr_t>(code_address)),
             reinterpret_cast<char*>(static_cast<std::uintptr_t>(code_address)) +
@@ -64,19 +85,19 @@ bool run_guest_entry_roundtrip_probe() noexcept {
         const std::vector<std::uint8_t> empty_tls;
         GuestTlsAllocator tls_allocator(ledger, empty_tls, 16, 0);
         GuestTlsBlock tls_block;
-        if (!tls_allocator.allocate(tls_block)) return false;
+        if (!tls_allocator.allocate(tls_block)) return GuestEntryProbeStatus::TlsAllocationFailed;
         GuestTlsMapping tls_mapping;
         if (!GuestTlsMapping::map(memory, tls_address, tls_block, tls_mapping))
-            return false;
+            return GuestEntryProbeStatus::TlsMappingFailed;
 
         GuestStack stack;
         if (!GuestStack::map(memory, stack_address, page_size, stack))
-            return false;
+            return GuestEntryProbeStatus::StackMappingFailed;
         GuestThread thread;
         if (!thread.initialize(code_address, std::move(stack),
                                std::move(tls_mapping)) ||
             !thread.make_runnable())
-            return false;
+            return GuestEntryProbeStatus::ThreadInitializationFailed;
 
         sigset_t all_signals{};
         sigset_t previous_mask{};
@@ -87,7 +108,7 @@ bool run_guest_entry_roundtrip_probe() noexcept {
             ::sigdelset(&all_signals, SIGFPE) != 0 ||
             ::sigdelset(&all_signals, SIGTRAP) != 0 ||
             ::pthread_sigmask(SIG_SETMASK, &all_signals, &previous_mask) != 0)
-            return false;
+            return GuestEntryProbeStatus::SignalMaskFailed;
 
         auto& guest_context = thread.context_for_runtime();
         guest_context.x[0] = guest_context.guest_tp;
@@ -98,12 +119,18 @@ bool run_guest_entry_roundtrip_probe() noexcept {
 
         const int restore_result =
             ::pthread_sigmask(SIG_SETMASK, &previous_mask, nullptr);
-        return restore_result == 0 && host_tp_before != 0 &&
-               host_tp_before == host_tp_after && result == 42 &&
-               thread.context().x[0] == 42 &&
-               thread.context().x[1] == thread.context().guest_tp;
+        if (restore_result != 0) return GuestEntryProbeStatus::SignalMaskRestoreFailed;
+        if (host_tp_before == 0) return GuestEntryProbeStatus::HostThreadPointerZero;
+        if (host_tp_before != host_tp_after)
+            return GuestEntryProbeStatus::HostThreadPointerNotRestored;
+        if (result != 42) return GuestEntryProbeStatus::GuestReturnValueMismatch;
+        if (thread.context().x[0] != 42)
+            return GuestEntryProbeStatus::ContextReturnRegisterMismatch;
+        if (thread.context().x[1] != thread.context().guest_tp)
+            return GuestEntryProbeStatus::GuestThreadPointerReadbackMismatch;
+        return GuestEntryProbeStatus::Pass;
     } catch (...) {
-        return false;
+        return GuestEntryProbeStatus::Exception;
     }
 #endif
 }
