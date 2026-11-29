@@ -16,6 +16,7 @@ struct GuestLoadResult {
     std::vector<std::uint8_t> tls_template;
     std::uint64_t tls_memory_size = 0;
     std::uint64_t tls_alignment = 1;
+    std::uint64_t tls_virtual_address = 0;
     std::string error;
 };
 
