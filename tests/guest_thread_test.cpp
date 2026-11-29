@@ -27,15 +27,23 @@ int main() {
     assert(switchruntime::GuestTlsMapping::map(memory, 0x71000000, tls, tls_mapping));
     assert(tls_mapping.address() == 0x71000000);
     assert(tls_mapping.size() == template_bytes.size());
+    assert(tls_mapping.tls_address() == 0x71000010);
+    std::uint64_t tcb[2]{};
+    assert(memory.read(0x71000000, tcb, sizeof(tcb)));
+    assert(tcb[0] == tls_mapping.tls_address() + 8);
+    assert(tcb[1] == 0);
+    std::uint64_t dtv[2]{};
+    assert(memory.read(tcb[0], dtv, sizeof(dtv)));
+    assert(dtv[0] == 1 && dtv[1] == tls_mapping.tls_address());
     std::uint8_t tls_copy[8]{};
-    assert(memory.read(0x71000000, tls_copy, sizeof(tls_copy)));
+    assert(memory.read(tls_mapping.tls_address(), tls_copy, sizeof(tls_copy)));
     for (std::size_t i = 0; i < template_bytes.size(); ++i)
         assert(tls_copy[i] == template_bytes[i]);
     std::uint8_t changed_tls = 0xA5;
-    assert(memory.write(0x71000000, &changed_tls, 1));
-    assert(memory.read(0x71000000, tls_copy, 1) && tls_copy[0] == changed_tls);
+    assert(memory.write(tls_mapping.tls_address(), &changed_tls, 1));
+    assert(memory.read(tls_mapping.tls_address(), tls_copy, 1) && tls_copy[0] == changed_tls);
     std::uint32_t tls_instruction = 0;
-    assert(!memory.fetch_u32(0x71000000, tls_instruction));
+    assert(!memory.fetch_u32(tls_mapping.tls_address(), tls_instruction));
     tls = switchruntime::GuestTlsBlock{}; // guest mapping is now authoritative
     assert(ledger.snapshot().guest_used_bytes == 4096 + 4096);
 
