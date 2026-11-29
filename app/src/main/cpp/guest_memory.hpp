@@ -24,13 +24,14 @@ public:
     bool map(std::uint64_t address, std::size_t size, GuestPermission permissions);
     bool unmap(std::uint64_t address);
     bool protect(std::uint64_t address, GuestPermission permissions);
+    bool protect_page(std::uint64_t page_address, GuestPermission permissions);
     bool read(std::uint64_t address, void* output, std::size_t size) const;
     bool write(std::uint64_t address, const void* input, std::size_t size);
     bool fetch_u32(std::uint64_t address, std::uint32_t& instruction) const;
     std::size_t region_count() const;
 
 private:
-    struct Region { std::size_t size; GuestPermission permissions; std::vector<std::uint8_t> bytes; };
+    struct Region { std::size_t size; std::vector<GuestPermission> page_permissions; std::vector<std::uint8_t> bytes; };
     MemoryLedger& ledger_;
     mutable std::mutex mutex_;
     std::map<std::uint64_t, Region> regions_;
