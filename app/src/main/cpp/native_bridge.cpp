@@ -3,6 +3,7 @@
 #include "guest_memory.hpp"
 #include "native_abi.hpp"
 #include "vulkan_backend.hpp"
+#include "aarch64_host_boundary.hpp"
 
 #include <string>
 #include <cerrno>
@@ -13,6 +14,12 @@
 
 namespace {
 switchruntime::MemoryLedger ledger;
+#if defined(__aarch64__)
+std::uint64_t boundary_probe_callback(void* opaque) noexcept {
+    const auto* value = static_cast<const std::uint64_t*>(opaque);
+    return value == nullptr ? 0 : *value + 1;
+}
+#endif
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -91,6 +98,17 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
     }
 
 #if defined(__aarch64__)
+    // Exercise the assembly host ABI boundary with Bionic TLS untouched.
+    switchruntime::Aarch64HostCalleeSaved boundary_snapshot{};
+    std::uint64_t boundary_input = 41;
+    const auto boundary_result =
+        switchruntime::switchruntime_aarch64_host_boundary_probe(
+            &boundary_snapshot, boundary_probe_callback, &boundary_input);
+    report += (boundary_result == 42 && boundary_snapshot.sp != 0 &&
+               (boundary_snapshot.sp & 15U) == 0)
+        ? "AArch64 host ABI leaf-boundary probe: PASS. "
+        : "AArch64 host ABI leaf-boundary probe: FAIL. ";
+
     // Populate the fixed host-side test stub only after RW was confirmed.
     constexpr std::uint32_t code[] = {0xD503245FU, 0x52800540U, 0xD65F03C0U};
     if (rw_ready) std::memcpy(mapping, code, sizeof(code));
