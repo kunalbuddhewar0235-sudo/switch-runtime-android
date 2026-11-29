@@ -151,15 +151,15 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
         const std::uint64_t host_tp_before = read_thread_pointer();
         std::uint32_t host_fpcr_before = 0;
         std::uint32_t host_fpsr_before = 0;
-        asm volatile("mrs %0, fpcr\\n\\tmrs %1, fpsr"
-                     : "=r"(host_fpcr_before), "=r"(host_fpsr_before));
+        asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_before));
+        asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_before));
         const std::uint64_t result =
             switchruntime_aarch64_guest_context_call(&guest_context);
         const std::uint64_t host_tp_after = read_thread_pointer();
         std::uint32_t host_fpcr_after = 0;
         std::uint32_t host_fpsr_after = 0;
-        asm volatile("mrs %0, fpcr\\n\\tmrs %1, fpsr"
-                     : "=r"(host_fpcr_after), "=r"(host_fpsr_after));
+        asm volatile("mrs %0, fpcr" : "=r"(host_fpcr_after));
+        asm volatile("mrs %0, fpsr" : "=r"(host_fpsr_after));
 
         const int restore_result =
             ::pthread_sigmask(SIG_SETMASK, &previous_mask, nullptr);
