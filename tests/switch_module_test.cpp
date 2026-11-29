@@ -102,6 +102,14 @@ int main() {
         metadata_target_nso.data(), metadata_target_nso.size(), mod_ledger);
     assert(metadata_target_image.info.valid);
     assert(!switchruntime::inspect_switch_module_dynamic(metadata_target_image).valid);
+    {
+        switchruntime::GuestMemory rollback_memory(mod_ledger);
+        switchruntime::SwitchModuleMapping rollback_mapping;
+        assert(!switchruntime::map_switch_module(
+            metadata_target_image, rollback_memory, rollback_mapping, 0x60000000));
+        assert(!rollback_mapping.active());
+        assert(mod_ledger.snapshot().guest_used_bytes == 0);
+    }
     metadata_target_image.release_materialized_segments();
 
     auto plt_nso = mod0_nso;
