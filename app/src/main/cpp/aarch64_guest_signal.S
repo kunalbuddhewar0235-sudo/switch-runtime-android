@@ -14,7 +14,8 @@ switchruntime_aarch64_guest_signal_handler:
     // matches the single active guest frame; otherwise chain the prior host
     // handler without touching the host TPIDR_EL0.
     adrp    x9, switchruntime_guest_active_frame
-    ldar    x9, [x9, :lo12:switchruntime_guest_active_frame]
+    add     x9, x9, :lo12:switchruntime_guest_active_frame
+    ldar    x9, [x9]
     cbz     x9, .Lhost_passthrough
     cmp     x9, x18
     b.ne    .Lhost_passthrough
