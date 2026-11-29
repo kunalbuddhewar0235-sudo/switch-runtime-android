@@ -299,6 +299,7 @@ switchruntime_guest_register_pattern_start:
     movi    v29.16b, #0x2d
     movi    v30.16b, #0x2e
     movi    v31.16b, #0x2f
+    brk     #0x7fff             // cooperative yield trap; resume at RET
     ret
 switchruntime_guest_register_pattern_end:
 .size switchruntime_guest_register_pattern_start, .-switchruntime_guest_register_pattern_start
