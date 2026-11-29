@@ -127,12 +127,21 @@ bool GuestSignalGuard::install() noexcept {
     action.sa_flags = SA_SIGINFO | SA_ONSTACK;
     ::sigfillset(&action.sa_mask);
 
+    // Snapshot every previous process action before replacing any one of
+    // them. The assembly handler can therefore safely chain a host-thread
+    // signal even while the remaining actions are being installed.
     for (std::size_t i = 0; i < kSignalCount; ++i) {
-        if (::sigaction(signals_[i], &action, &old_actions_[i]) != 0) {
+        if (::sigaction(signals_[i], nullptr, &old_actions_[i]) != 0) {
             restore();
             return false;
         }
         g_previous_process_actions[i] = old_actions_[i];
+    }
+    for (std::size_t i = 0; i < kSignalCount; ++i) {
+        if (::sigaction(signals_[i], &action, nullptr) != 0) {
+            restore();
+            return false;
+        }
         ++actions_installed_;
     }
 
