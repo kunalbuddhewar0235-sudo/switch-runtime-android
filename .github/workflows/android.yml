@@ -127,7 +127,23 @@ jobs:
         working-directory: upstream/eden/src/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleMainlineDebug
+          cat > eden-ci.init.gradle <<'EOF'
+          gradle.projectsEvaluated {
+              def app = gradle.rootProject.project(':app')
+              def cmakeConfigure = app.tasks.matching {
+                  it.name == 'configureCMakeDebug[arm64-v8a]'
+              }
+              if (cmakeConfigure.empty) {
+                  throw new GradleException('Expected Android CMake configure task was not created; refusing to compile Kotlin without generated SDL Java sources.')
+              }
+              app.tasks.named('compileMainlineDebugKotlin').configure {
+                  dependsOn(cmakeConfigure)
+              }
+          }
+          EOF
+          ./gradlew --no-daemon --stacktrace -I eden-ci.init.gradle :app:assembleMainlineDebug
+          test -d ../../externals/generated/sdl/java/org/libsdl/app
+          find ../../externals/generated/sdl/java/org/libsdl/app -maxdepth 1 -type f -name '*.java' -print
       - name: Verify arm64 APK was produced
         run: |
           find upstream/eden/src/android/app/build/outputs/apk -type f -name '*.apk' -print
