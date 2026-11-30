@@ -8,6 +8,7 @@ endif()
 
 add_library(switchruntime SHARED
     native_bridge.cpp
+    demand_reader.cpp
     memory_ledger.cpp
     guest_memory.cpp
     guest_tls.cpp
