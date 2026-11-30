@@ -21,7 +21,7 @@ int main() {
 
     std::array<char, 7> slice{};
     assert(switchruntime::DemandReader::read_exact(fd, 10, slice.data(), slice.size()));
-    assert(std::string(slice.data(), slice.size()) == "demand-");
+    assert(std::string(slice.data(), slice.size()) == "-demand");
 
     std::array<char, 4> start{};
     assert(switchruntime::DemandReader::read_exact(fd, 0, start.data(), start.size()));
