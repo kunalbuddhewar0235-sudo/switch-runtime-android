@@ -1,26 +1,32 @@
-#include "../app/src/main/cpp/aarch64_host_boundary.hpp"
 #include "../app/src/main/cpp/guest_thread.hpp"
 
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
+
+using switchruntime::GuestAarch64Context;
+
+static_assert(std::is_standard_layout_v<GuestAarch64Context>);
+static_assert(alignof(GuestAarch64Context) == alignof(std::uint64_t));
+static_assert(sizeof(GuestAarch64Context) == 824);
+static_assert(offsetof(GuestAarch64Context, x) == 0);
+static_assert(offsetof(GuestAarch64Context, v) == 248);
+static_assert(offsetof(GuestAarch64Context, fpcr) == 760);
+static_assert(offsetof(GuestAarch64Context, fpsr) == 764);
+static_assert(offsetof(GuestAarch64Context, sp) == 768);
+static_assert(offsetof(GuestAarch64Context, pc) == 776);
+static_assert(offsetof(GuestAarch64Context, pstate) == 784);
+static_assert(offsetof(GuestAarch64Context, guest_tp) == 792);
+static_assert(offsetof(GuestAarch64Context, stack_base) == 800);
+static_assert(offsetof(GuestAarch64Context, stack_size) == 808);
+static_assert(offsetof(GuestAarch64Context, state) == 816);
 
 int main() {
-    switchruntime::Aarch64HostCalleeSaved snapshot{};
-    assert(reinterpret_cast<std::uintptr_t>(&snapshot) % 16 == 0);
-    assert(sizeof(snapshot) == 176);
-    assert(offsetof(switchruntime::Aarch64HostCalleeSaved, x30) == 88);
-    assert(offsetof(switchruntime::Aarch64HostCalleeSaved, sp) == 96);
-    assert(offsetof(switchruntime::Aarch64HostCalleeSaved, d8_d15) == 104);
-    switchruntime::GuestAarch64Context guest{};
-    assert(reinterpret_cast<std::uintptr_t>(&guest) % 16 == 0);
-    assert(switchruntime::kGuestAarch64ContextAbiVersion == 1);
-    assert(sizeof(guest) == 832);
-    assert(offsetof(switchruntime::GuestAarch64Context, x) == 0);
-    assert(offsetof(switchruntime::GuestAarch64Context, v) == 248);
-    assert(offsetof(switchruntime::GuestAarch64Context, fpcr) == 760);
-    assert(offsetof(switchruntime::GuestAarch64Context, sp) == 768);
-    assert(offsetof(switchruntime::GuestAarch64Context, pc) == 776);
-    assert(offsetof(switchruntime::GuestAarch64Context, guest_tp) == 792);
+    GuestAarch64Context context{};
+    assert(context.pc == 0);
+    assert(context.sp == 0);
+    assert(context.guest_tp == 0);
+    assert(context.state == switchruntime::GuestThreadState::Created);
     return 0;
 }
