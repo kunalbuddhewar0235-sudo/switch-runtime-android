@@ -8,7 +8,7 @@ Status: engineering plan and repository seam assessment; no upstream code import
 
 Use a mature upstream Switch emulator core as the compatibility implementation. Use Switch firmware/ABI research to close correctness gaps and host-device profiling to optimise the Android port. Do not build a second complete emulator beside the upstream core.
 
-- Upstream core candidate: Eden, subject to exact-revision verification, dependency/license audit and explicit project GPLv3-or-later decision.
+- Upstream core candidate: Eden, pinned for evaluation at ef22d01ad266118edfd67c7e04a07e4f019023a8; dependency/file-level audit and reproducible Android build remain mandatory.
 - Switch research: public format/ABI documentation and legally obtained firmware/test artifacts; derive reproducible tests and compatibility fixes.
 - Device work: Android Vulkan capability profiling, memory budget telemetry, shader/pipeline cache measurements, CPU/GPU frame-time profiling and thermal-aware scheduling.
 - Existing project: preserve Kotlin UI, JNI diagnostics, memory accounting and experimental context backend until the new core demonstrably replaces a capability.
@@ -126,7 +126,7 @@ The 4 GiB figure is a guest accounting ceiling, not a physical RAM reservation.
 - Confirm every inspected path belongs to that SHA.
 - Complete dependency, submodule, patch, asset and generated-code licence inventory.
 - Build upstream Android arm64 without integrating it.
-- Obtain explicit owner decision on GPLv3-or-later before importing or linking GPL-covered implementation code.
+- Owner approved GPLv3-or-later on 2026-11-30; COPYING and README licence notice are committed. Complete dependency/file-level compatibility audit before importing or linking any component.
 
 ### Stage C — adapter seam
 - Introduce RuntimeCore and ExperimentalRuntimeCore in a new branch.
@@ -161,6 +161,6 @@ The 4 GiB figure is a guest accounting ceiling, not a physical RAM reservation.
 
 ## 9. Blocking owner decision
 
-The user has not yet explicitly approved GPLv3-or-later. "Proceed with the combined architecture" does not itself constitute a licence decision. Until the user confirms GPLv3-or-later is acceptable, this work may continue as source audit, independent adapter design and device profiling, but GPL-covered implementation code must not be imported or linked.
+The owner explicitly approved GPLv3-or-later on 2026-11-30. The repository now includes the GPLv3 text in COPYING and a README licence notice. This approval does not override third-party dependency licences, file-level notices, source-offer requirements or other GPL compliance duties.
 
 This document is an engineering plan, not legal advice.
