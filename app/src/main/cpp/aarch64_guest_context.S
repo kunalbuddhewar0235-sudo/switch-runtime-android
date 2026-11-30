@@ -5,10 +5,10 @@
 // ABI constraints for this diagnostic:
 // - x18 is Android's reserved platform register and carries the private host
 //   frame pointer while guest code runs. Guest code must not read or modify it.
-// - x16 is IP0 and carries the entry PC at the branch boundary.
-// - x30 is the return trampoline installed by BLR.
-// - Guest code must be a trusted, non-faulting AAPCS64 function that returns.
-// - The caller blocks asynchronous signals; synchronous faults are not caught.
+// - x16 is IP0 scratch and carries the entry PC at the branch boundary.
+// - x30 is the guest LR, initialized to the host return trampoline on first entry.
+// - Guest code must obey the AAPCS64 x18 platform-reserved rule.
+// - The caller blocks asynchronous signals and installs synchronous trap handlers.
 .text
 .p2align 2
 .global switchruntime_aarch64_guest_context_call
@@ -40,6 +40,9 @@ switchruntime_aarch64_guest_context_call:
     str     x0, [sp, #192]
     str     x18, [sp, #200]
     mov     x18, sp
+    adrp    x9, switchruntime_guest_active_frame
+    add     x9, x9, :lo12:switchruntime_guest_active_frame
+    stlr    x18, [x9]
 
     // Install guest TP and floating-point control state before guest code.
     ldr     x16, [x18, #192]
@@ -49,6 +52,8 @@ switchruntime_aarch64_guest_context_call:
     msr     fpcr, x9
     ldr     w9, [x16, #764]
     msr     fpsr, x9
+    ldr     x9, [x16, #784]
+    msr     nzcv, x9
 
     // Restore the complete SIMD register file.
     add     x17, x16, #248
@@ -86,7 +91,7 @@ switchruntime_aarch64_guest_context_call:
     ldr     q31, [x17, #496]
 
     // Restore GPRs. x18 is the reserved Android platform register, x16 is
-    // the branch target/IP0, and x30 is installed by BLR as the return LR.
+    // the branch target/IP0 scratch, and x30 is the preserved guest LR.
     ldp     x0, x1, [x16, #0]
     ldp     x2, x3, [x16, #16]
     ldp     x4, x5, [x16, #32]
@@ -105,14 +110,21 @@ switchruntime_aarch64_guest_context_call:
 
     // x16 is the IP0 scratch register at a function-call boundary.
     // x9 is restored last so it can be used to install guest SP.
+    ldr     x30, [x16, #240]       // preserved guest LR / host return on first entry
     ldr     x9, [x16, #768]
     mov     sp, x9
     ldr     x16, [x16, #776]
     ldr     x9, [x18, #192]
     ldr     x9, [x9, #72]
-    blr     x16
+    br      x16                    // x16 is caller-saved IP0 at this ABI boundary
 
+.global switchruntime_aarch64_guest_signal_return
+.type switchruntime_aarch64_guest_signal_return, %function
+switchruntime_aarch64_guest_signal_return:
 .Lguest_context_return:
+    bti     c
+    // Both normal guest RET and the signal trampoline arrive here. x18 points
+    // at the saved host frame; guest x18 is platform-reserved by this ABI.
     // Save scratch registers before using them to recover the host frame.
     str     x9,  [x18, #232]
     str     x16, [x18, #216]
@@ -195,6 +207,9 @@ switchruntime_aarch64_guest_context_call:
     // Restore host TLS and floating-point state before returning to C++.
     ldr     x9, [sp, #104]
     msr     tpidr_el0, x9
+    adrp    x10, switchruntime_guest_active_frame
+    add     x10, x10, :lo12:switchruntime_guest_active_frame
+    stlr    xzr, [x10]
     ldr     w9, [sp, #112]
     msr     fpcr, x9
     ldr     w9, [sp, #116]
@@ -218,6 +233,7 @@ switchruntime_aarch64_guest_context_call:
     mov     sp, x9
     ret
 .size switchruntime_aarch64_guest_context_call, .-switchruntime_aarch64_guest_context_call
+.size switchruntime_aarch64_guest_signal_return, .-switchruntime_aarch64_guest_signal_return
 
 // A non-faulting register-pattern guest function copied into GuestMemory by
 // the device diagnostic. x18 is intentionally untouched/reserved.
@@ -292,8 +308,22 @@ switchruntime_guest_register_pattern_start:
     movi    v29.16b, #0x2d
     movi    v30.16b, #0x2e
     movi    v31.16b, #0x2f
+    brk     #0x7fff             // cooperative yield trap; resume at RET
     ret
 switchruntime_guest_register_pattern_end:
 .size switchruntime_guest_register_pattern_start, .-switchruntime_guest_register_pattern_start
+
+// Deliberate synchronous data-abort stub used only to verify host recovery.
+.p2align 2
+.global switchruntime_guest_fault_pattern_start
+.global switchruntime_guest_fault_pattern_end
+.type switchruntime_guest_fault_pattern_start, %function
+switchruntime_guest_fault_pattern_start:
+    bti     c
+    mov     x9, #0
+    ldr     x0, [x9]
+    ret
+switchruntime_guest_fault_pattern_end:
+.size switchruntime_guest_fault_pattern_start, .-switchruntime_guest_fault_pattern_start
 
 .section .note.GNU-stack,"",%progbits

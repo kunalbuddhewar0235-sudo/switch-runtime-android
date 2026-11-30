@@ -16,6 +16,7 @@
 #include <sys/utsname.h>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 
 namespace {
 switchruntime::MemoryLedger ledger;
@@ -59,7 +60,7 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
-    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. A controlled AArch64 guest function-call diagnostic now captures x0-x17 and x19-x30 plus all 128 bits of v0-v31 on return, captures guest SP/TPIDR_EL0/FPCR/FPSR/NZCV, and restores host callee-saved GPRs, d8-d15, SP, x18, TPIDR_EL0, FPCR and FPSR. x18 remains the Android-reserved private host-frame register, x16 is the IP0 entry target, and x30 is the return link; this is a trusted fixed-function roundtrip, not a resumable arbitrary guest context switch. A validated guest execution exit-state protocol model is implemented but does not perform context switching. General guest execution, guest-phase fault recovery, symbol-based relocations, and syscall bridges: not enabled.";
+    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. Controlled AArch64 cooperative entry supports saved-PC re-entry at explicit BRK/SVC trap boundaries, GPR/SIMD/FP/TLS capture, host-state restoration, synchronous SIGSEGV/SIGBUS/SIGILL/SIGFPE exit, and host-side dispatch for registered rewritten SVC immediates. BRK #0x7fff yields; rewritten SVC #imm becomes BRK #0x8000|imm. Unknown services return -ENOSYS. The SVC rewriter accepts instruction-only ranges and is not applied blindly to PT_LOAD segments. x18 remains Android-reserved for the private host frame and x16 is IP0 scratch at entry. This is not a general arbitrary-PC Switch context switch or a complete Switch kernel ABI. General module execution remains disabled pending instruction-aware executable translation, real Switch service handlers, target-device diagnostics, and homebrew executable testing.";
     return env->NewStringUTF(status);
 }
 
@@ -177,14 +178,16 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         std::atomic<bool> signal_probe_ok{false};
         std::atomic<bool> guest_tp_signal_probe_ok{false};
         std::atomic<unsigned> guest_entry_probe_status{static_cast<unsigned>(switchruntime::GuestEntryProbeStatus::Exception)};
-        const bool signal_task_posted = worker.post([&signal_probe_ok, &guest_tp_signal_probe_ok, &guest_entry_probe_status] {
+        switchruntime::GuestEntryProbeDiagnostics guest_entry_diagnostics{};
+        const bool signal_task_posted = worker.post([&signal_probe_ok, &guest_tp_signal_probe_ok, &guest_entry_probe_status, &guest_entry_diagnostics] {
             signal_probe_ok.store(switchruntime::run_host_signal_probe(),
                                   std::memory_order_release);
             guest_tp_signal_probe_ok.store(
                 switchruntime::run_guest_tp_signal_probe(),
                 std::memory_order_release);
             guest_entry_probe_status.store(
-                static_cast<unsigned>(switchruntime::run_guest_entry_roundtrip_probe()),
+                static_cast<unsigned>(switchruntime::run_guest_entry_roundtrip_probe(
+                    &guest_entry_diagnostics)),
                 std::memory_order_release);
         });
         if (signal_task_posted) {
@@ -198,9 +201,24 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
                 : "AArch64 guest-TP signal trampoline roundtrip: FAIL. ";
             const auto entry_status = static_cast<switchruntime::GuestEntryProbeStatus>(
                 guest_entry_probe_status.load(std::memory_order_acquire));
-            report += std::string("Controlled AArch64 guest entry/return probe: ") +
+            report += std::string("Controlled AArch64 guest trap/SVC/fault probe: ") +
                 switchruntime::guest_entry_probe_status_name(entry_status) +
                 " (general guest execution remains disabled). ";
+            if (entry_status != switchruntime::GuestEntryProbeStatus::Pass) {
+                report += "Guest-yield details: run_status=" +
+                    std::to_string(guest_entry_diagnostics.run_status) +
+                    " (0=Returned,1=Yielded,2=Faulted,3=InvalidTrap,4=SignalSetupFailed,5=SignalMaskFailed,6=InvalidInitialContext,7=TrapLimitExceeded,8=NotAarch64)" +
+                    "; trap_kind=" + std::to_string(guest_entry_diagnostics.trap_kind) +
+                    " (0=None,1=Yield,2=ServiceCall,3=SynchronousFault,4=InvalidTrap)" +
+                    "; signal=" + std::to_string(guest_entry_diagnostics.signal_number) +
+                    "; si_code=" + std::to_string(guest_entry_diagnostics.signal_code) +
+                    "; trap_pc=0x" + [] (std::uint64_t v) { char b[17]{}; std::snprintf(b, sizeof(b), "%llx", static_cast<unsigned long long>(v)); return std::string(b); }(guest_entry_diagnostics.trap_pc) +
+                    "; fault_address=0x" + [] (std::uint64_t v) { char b[17]{}; std::snprintf(b, sizeof(b), "%llx", static_cast<unsigned long long>(v)); return std::string(b); }(guest_entry_diagnostics.fault_address) +
+                    "; guest_pc=0x" + [] (std::uint64_t v) { char b[17]{}; std::snprintf(b, sizeof(b), "%llx", static_cast<unsigned long long>(v)); return std::string(b); }(guest_entry_diagnostics.guest_pc) +
+                    "; guest_lr=0x" + [] (std::uint64_t v) { char b[17]{}; std::snprintf(b, sizeof(b), "%llx", static_cast<unsigned long long>(v)); return std::string(b); }(guest_entry_diagnostics.guest_lr) +
+                    "; guest_sp=0x" + [] (std::uint64_t v) { char b[17]{}; std::snprintf(b, sizeof(b), "%llx", static_cast<unsigned long long>(v)); return std::string(b); }(guest_entry_diagnostics.guest_sp) +
+                    "; trap_count=" + std::to_string(guest_entry_diagnostics.trap_count) + ". ";
+            }
 #else
             report += "AArch64 guest-TP signal trampoline roundtrip: SKIPPED (non-AArch64). ";
             report += "Controlled AArch64 guest entry/return probe: SKIPPED (non-AArch64). ";

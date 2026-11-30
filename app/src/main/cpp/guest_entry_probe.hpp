@@ -1,9 +1,12 @@
 #pragma once
 
+#include <cstdint>
+
 namespace switchruntime {
 
-// Runs only a fixed, runtime-generated AArch64 test stub on the dedicated
-// worker. It does not enable general guest execution or recover guest faults.
+// Runs fixed, runtime-generated AArch64 stubs on the dedicated worker.
+// Exercises cooperative yield/resume, one rewritten SVC dispatch, and one
+// synchronous fault exit. It does not enable general Switch module execution.
 // Zero means PASS; nonzero values identify the first failed stage.
 enum class GuestEntryProbeStatus : unsigned {
     Pass = 0,
@@ -26,10 +29,29 @@ enum class GuestEntryProbeStatus : unsigned {
     GuestGeneralRegisterMismatch = 17,
     GuestSimdRegisterMismatch = 18,
     GuestFpStateMismatch = 19,
-    GuestStackPointerMismatch = 20
+    GuestStackPointerMismatch = 20,
+    GuestSignalHandlerInstallFailed = 21,
+    GuestYieldTrapMismatch = 22,
+    GuestYieldRunStatusMismatch = 23,
+    GuestYieldTrapKindMismatch = 24,
+    GuestYieldPcMismatch = 25
 };
 
-GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept;
+struct GuestEntryProbeDiagnostics final {
+    std::uint32_t run_status = 0xffffffffU;
+    std::uint32_t trap_kind = 0xffffffffU;
+    std::uint32_t signal_number = 0;
+    std::int32_t signal_code = 0;
+    std::uint64_t trap_pc = 0;
+    std::uint64_t fault_address = 0;
+    std::uint64_t guest_pc = 0;
+    std::uint64_t guest_lr = 0;
+    std::uint64_t guest_sp = 0;
+    std::uint32_t trap_count = 0;
+};
+
+GuestEntryProbeStatus run_guest_entry_roundtrip_probe(
+    GuestEntryProbeDiagnostics* diagnostics = nullptr) noexcept;
 const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept;
 
 } // namespace switchruntime

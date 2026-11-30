@@ -18,10 +18,29 @@ enum class GuestThreadState : std::uint8_t {
     Exited
 };
 
-// Versioned in-memory AArch64 guest architectural context. This is a data
-// contract only: no assembly entry/return code consumes it yet. guest_tp is a
-// guest virtual address, never a host TLS pointer.
-inline constexpr std::uint32_t kGuestAarch64ContextAbiVersion = 1;
+// Versioned in-memory AArch64 guest architectural context. The controlled
+// cooperative entry/signal-return backend consumes the register prefix and
+// trap metadata. x18 is platform-reserved by this ABI; guest_tp is a guest
+// virtual address, never a host TLS pointer.
+enum class GuestTrapKind : std::uint32_t {
+    None,
+    Yield,
+    ServiceCall,
+    SynchronousFault,
+    InvalidTrap
+};
+
+struct GuestTrapRecord final {
+    GuestTrapKind kind = GuestTrapKind::None;
+    std::uint32_t signal_number = 0;
+    std::int32_t signal_code = 0;
+    std::uint32_t service_number = 0;
+    std::uint64_t pc = 0;
+    std::uint64_t fault_address = 0;
+    std::int64_t result = 0;
+};
+
+inline constexpr std::uint32_t kGuestAarch64ContextAbiVersion = 2;
 
 struct alignas(16) GuestAarch64Context {
     std::array<std::uint64_t, 31> x{};
@@ -35,6 +54,7 @@ struct alignas(16) GuestAarch64Context {
     std::uint64_t stack_base = 0;
     std::uint64_t stack_size = 0;
     GuestThreadState state = GuestThreadState::Created;
+    GuestTrapRecord trap{};
 };
 
 static_assert(std::is_standard_layout_v<GuestAarch64Context>);
@@ -50,7 +70,8 @@ static_assert(offsetof(GuestAarch64Context, guest_tp) == 792);
 static_assert(offsetof(GuestAarch64Context, stack_base) == 800);
 static_assert(offsetof(GuestAarch64Context, stack_size) == 808);
 static_assert(offsetof(GuestAarch64Context, state) == 816);
-static_assert(sizeof(GuestAarch64Context) == 832);
+static_assert(offsetof(GuestAarch64Context, trap) == 824);
+static_assert(sizeof(GuestAarch64Context) == 864);
 
 class GuestThread final {
 public:
