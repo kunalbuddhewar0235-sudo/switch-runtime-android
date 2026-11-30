@@ -66,3 +66,25 @@ jobs:
           name: switch-runtime-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  upstream-pin-audit:
+    name: Verify pinned Eden provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+      - name: Checkout pinned Eden source
+        uses: actions/checkout@v4
+        with:
+          repository: eden-emulator/mirror
+          ref: ef22d01ad266118edfd67c7e04a07e4f019023a8
+          path: third_party/eden/source
+          fetch-depth: 1
+      - name: Verify immutable revision and licence metadata
+        run: |
+          test "$(git -C third_party/eden/source rev-parse HEAD)" = "ef22d01ad266118edfd67c7e04a07e4f019023a8"
+          grep -q "GNU GENERAL PUBLIC LICENSE" third_party/eden/source/LICENSE.txt
+          grep -q "GPLv3 (or any later version)" third_party/eden/source/README.md
+          grep -q '"commit": "ef22d01ad266118edfd67c7e04a07e4f019023a8"' third_party/eden/UPSTREAM.json
+          python3 -c 'import json; d=json.load(open("third_party/eden/source/cpmfile.json")); print("Pinned Eden dependencies:", len(d)); assert len(d) > 0'
