@@ -2,6 +2,27 @@
 
 An independent Android runtime targeting ARM64 Android devices with Vulkan-capable Adreno GPUs. Built from scratch; not based on Peanuts Native.
 
+## Firmware extraction in GitHub Actions
+
+The `.github/workflows/firmware-extraction.yml` workflow is a separate analysis utility. It builds the upstream MIT-licensed `NSTool` v1.9.2 (with pinned submodules) to inspect NCA headers, report key-generation selection, extract supported NCA filesystems, and parse standalone CNMT files from firmware archives supplied by the repository owner. It does not download Nintendo firmware or keys, and it does not bypass key protection.
+
+### One-time setup
+
+1. Use firmware and key material that you are legally entitled to use.
+2. Keep this repository private while working with proprietary firmware.
+3. Create a **private GitHub Release** in this repository and upload your own firmware ZIP (or 7z) as a release asset. Do not commit firmware binaries to Git.
+4. In **Settings → Secrets and variables → Actions**, add a repository secret named `SWITCH_KEYS_B64`. Its value must be the base64 encoding of your legally obtained `prod.keys` file. Optionally add `SWITCH_TITLE_KEYS_B64` as a separate base64-encoded `title.keys` file if your own firmware dump contains rights-managed NCAs requiring title keys. NSTool accepts the standard keyset format and hactool-compatible key aliases. Never put keys in workflow inputs, source files, logs, or artifacts.
+5. Open **Actions → Firmware extraction (user-supplied files) → Run workflow**. Enter the private release tag and the exact firmware archive asset filename.
+
+### Output and limitations
+
+- The workflow builds NSTool v1.9.2 and its submodules, downloads only the named private release asset, validates the ZIP against path traversal/symlink/size limits, and attempts to extract each NCA filesystem into a one-day artifact named `switch-firmware-extracted`. It records NSTool metadata/key-selection diagnostics and parses standalone CNMT files when present.
+- It includes per-NCA logs, a success/failure list, and an input SHA-256 manifest. Failed NCAs are reported individually; the job fails if no NCA can be extracted.
+- Temporary key material is removed at the end of the job. The decrypted output artifact is still sensitive: download it only to a trusted device and delete it when no longer needed.
+- A missing or outdated keyset, rights-managed content without the required title key, unsupported encryption/key generation, corrupt archive, or an unsupported NCA layout can prevent extraction. NSTool does not recover console-unique secrets; supply only keys you are legally entitled to use. This workflow does not derive console secrets or defeat DRM.
+- CNMT records embedded inside metadata NCAs may require locating/extracting the relevant PFS0 content before parsing; this workflow only parses standalone .cnmt files if present. Full content-ID/title-version correlation remains a follow-up parser task.
+- This is an analysis pipeline, not an Android runtime feature. It does not make commercial games executable in the runtime.
+
 ## Core policy: native first, translate only when required
 
 This is a hybrid compatibility/translation runtime, not a console emulator.

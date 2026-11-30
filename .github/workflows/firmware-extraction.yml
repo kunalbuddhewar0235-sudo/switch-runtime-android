@@ -1,0 +1,177 @@
+name: Firmware extraction (user-supplied files)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag of the PRIVATE GitHub Release containing your own firmware ZIP"
+        required: true
+        type: string
+      asset_name:
+        description: "Exact firmware ZIP asset filename"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-extraction-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout runtime
+        uses: actions/checkout@v4
+
+      - name: Install build and archive dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git pkg-config zlib1g-dev unzip python3
+
+      - name: Build NSTool with pinned dependencies
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.9.2 --recurse-submodules \
+            https://github.com/jakcron/nstool.git "$RUNNER_TEMP/nstool"
+          cd "$RUNNER_TEMP/nstool"
+          make deps -j2
+          make -j2
+          test -x ./nstool
+          ./nstool --help > "$RUNNER_TEMP/nstool-help.txt" 2>&1 || true
+
+      - name: Download your private firmware release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/firmware-input"
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "$ASSET_NAME" \
+            --dir "$RUNNER_TEMP/firmware-input"
+          test -s "$RUNNER_TEMP/firmware-input/$ASSET_NAME"
+
+      - name: Prepare private keysets
+        env:
+          SWITCH_KEYS_B64: ${{ secrets.SWITCH_KEYS_B64 }}
+          SWITCH_TITLE_KEYS_B64: ${{ secrets.SWITCH_TITLE_KEYS_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SWITCH_KEYS_B64:-}" ]; then
+            echo "::error::Missing SWITCH_KEYS_B64. Add your own legally obtained prod.keys as a base64 repository secret."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$HOME/.switch"
+          printf '%s' "$SWITCH_KEYS_B64" | base64 --decode > "$HOME/.switch/prod.keys"
+          test -s "$HOME/.switch/prod.keys"
+          if [ -n "${SWITCH_TITLE_KEYS_B64:-}" ]; then
+            printf '%s' "$SWITCH_TITLE_KEYS_B64" | base64 --decode > "$HOME/.switch/title.keys"
+            test -s "$HOME/.switch/title.keys"
+          fi
+          unset SWITCH_KEYS_B64 SWITCH_TITLE_KEYS_B64
+
+      - name: Validate archive and extract firmware
+        env:
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          set -euo pipefail
+          INPUT="$RUNNER_TEMP/firmware-input/$ASSET_NAME"
+          WORK="$RUNNER_TEMP/firmware-work"
+          OUT="$RUNNER_TEMP/firmware-output"
+          NSTOOL="$RUNNER_TEMP/nstool/nstool"
+          mkdir -p "$WORK" "$OUT"
+
+          case "$ASSET_NAME" in
+            *.zip|*.ZIP) ;;
+            *) echo "::error::For safety this workflow currently accepts ZIP archives only."; exit 1 ;;
+          esac
+
+          # Reject traversal, symlinks, excessive file counts, and oversized expanded archives.
+          python3 - "$INPUT" <<'PY'
+          import sys, zipfile, pathlib
+          archive = zipfile.ZipFile(sys.argv[1])
+          entries = archive.infolist()
+          if len(entries) > 100000:
+              raise SystemExit("Archive contains too many entries")
+          total = 0
+          for item in entries:
+              p = pathlib.PurePosixPath(item.filename)
+              if p.is_absolute() or ".." in p.parts or "\\" in item.filename:
+                  raise SystemExit("Unsafe archive path: " + item.filename)
+              mode = (item.external_attr >> 16) & 0o170000
+              if mode == 0o120000:
+                  raise SystemExit("Symlinks are not accepted")
+              total += item.file_size
+              if total > 40 * 1024**3:
+                  raise SystemExit("Expanded archive exceeds 40 GiB safety limit")
+          print(f"Validated {len(entries)} entries; expanded size {total} bytes")
+          PY
+          unzip -q "$INPUT" -d "$WORK"
+
+          find "$WORK" -type f -print0 | sort -z > "$RUNNER_TEMP/all-files.list"
+          find "$WORK" -type f -iname '*.nca' -print0 | sort -z > "$RUNNER_TEMP/nca-files.list"
+          NCA_COUNT=$(find "$WORK" -type f -iname '*.nca' | wc -l)
+          if [ "$NCA_COUNT" -eq 0 ]; then
+            echo "::error::No NCA files found in the supplied archive."
+            exit 1
+          fi
+          printf 'Found %s NCA files.\n' "$NCA_COUNT" | tee "$OUT/summary.txt"
+
+          SUCCESS=0
+          FAILED=0
+          while IFS= read -r -d '' FILE; do
+            NAME=$(basename "$FILE")
+            DEST="$OUT/${NAME%.nca}"
+            mkdir -p "$DEST"
+            echo "Inspecting and extracting $NAME"
+            "$NSTOOL" -k "$HOME/.switch/prod.keys" --showkeys "$FILE" \
+              > "$DEST/nstool-info.log" 2>&1 || true
+            if "$NSTOOL" -k "$HOME/.switch/prod.keys" -x "$DEST/filesystem" "$FILE" \
+              > "$DEST/nstool-extract.log" 2>&1; then
+              SUCCESS=$((SUCCESS + 1))
+              printf 'OK  %s\n' "$NAME" >> "$OUT/nca-results.txt"
+            else
+              FAILED=$((FAILED + 1))
+              printf 'FAIL %s\n' "$NAME" >> "$OUT/nca-results.txt"
+              echo "NSTool could not extract $NAME; inspect its logs."
+            fi
+          done < "$RUNNER_TEMP/nca-files.list"
+
+          # Parse standalone CNMT payloads too, when the archive contains them.
+          find "$WORK" -type f -iname '*.cnmt' -print0 | while IFS= read -r -d '' META; do
+            NAME=$(basename "$META")
+            "$NSTOOL" -t cnmt "$META" > "$OUT/${NAME}.txt" 2>&1 || true
+          done
+
+          printf '\nSuccessful NCA extractions: %s\nFailed NCA extractions: %s\n' \
+            "$SUCCESS" "$FAILED" | tee -a "$OUT/summary.txt"
+          if [ "$SUCCESS" -eq 0 ]; then
+            echo "::error::No NCA filesystem was extracted. Check key generation, rights-managed content/title keys, archive integrity, and format support."
+            exit 1
+          fi
+
+          (cd "$WORK" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) \
+            > "$OUT/input-sha256-manifest.txt"
+
+      - name: Remove temporary key material
+        if: always()
+        run: |
+          rm -f "$HOME/.switch/prod.keys" "$HOME/.switch/title.keys"
+          rm -rf "$RUNNER_TEMP/firmware-input" "$RUNNER_TEMP/firmware-work"
+
+      - name: Upload extracted firmware analysis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: switch-firmware-extracted
+          path: ${{ runner.temp }}/firmware-output/
+          if-no-files-found: warn
+          retention-days: 1
