@@ -1,16 +1,17 @@
 # Switch Translation Runtime for Android
 
-An independent Android runtime targeting ARM64 Android devices with Vulkan-capable Adreno GPUs. Built from scratch; not based on Peanuts Native.
+An Android Nintendo Switch emulator project targeting ARM64 devices with Vulkan-capable Adreno GPUs. The selected direction is a hybrid emulator: reuse a proven Switch compatibility core and its CPU/GPU translation backends, while retaining this repository's Android integration and device-specific diagnostics where useful. Not based on Peanuts Native.
 
-## Core policy: native first, translate only when required
+## Core policy: compatibility first, low-latency translation second
 
-This is a hybrid compatibility/translation runtime, not a console emulator.
+This project is intended to become a real Switch emulator, not merely a generic compatibility layer. The current repository is still an experimental foundation and does not yet launch Switch games.
 
-- **CPU execution:** Run compatible AArch64 guest code directly on the host CPU whenever its instruction set, calling convention, memory assumptions, and execution context permit. Do not translate code that can safely run natively. Add a narrowly scoped translator or thunk only for genuinely incompatible instructions, ABI transitions, relocations, exception behavior, or privileged/system boundaries.
-- **System/API boundary:** Use native Android facilities where semantics match. Provide small compatibility shims only for guest OS calls, services, synchronization, or lifecycle behavior that Android does not provide compatibly. Do not recreate a complete Horizon OS.
-- **Graphics:** Translate Switch NVN/Maxwell graphics commands, GPU state, and shaders to Vulkan because Adreno does not natively execute NVIDIA Maxwell/NVN workloads.
-- **Memory:** Use host allocations and Vulkan memory directly where layout and semantics are compatible. Add guest address mapping, format conversion, alias handling, or staging only where required.
-- **Frame pacing:** Preserve game-requested frame timing. Dynamic resolution scaling is applied only when telemetry demonstrates that it is needed.
+- **CPU:** Prefer the selected upstream core's supported AArch64 JIT/recompiler path, with native execution only where the upstream runtime safely supports it. Do not build an independent guest executor unless tests demonstrate a concrete advantage.
+- **System:** Reuse the upstream Horizon kernel/HLE, process, thread, memory, loader and service implementations. Android APIs are host facilities, not replacements for Switch system semantics.
+- **Graphics:** Reuse the upstream Maxwell/NVN command processing, shader recompiler and Vulkan renderer. Tune the Vulkan path for Adreno 810 only after correctness tests.
+- **Latency:** Measure CPU dispatch/JIT cost, shader compilation stalls, Vulkan queue synchronization, frame pacing and input-to-display latency. Optimize measured bottlenecks without disabling correctness checks.
+- **Memory:** Treat 4 GiB as a guest accounting ceiling, not a physical RAM reservation. Keep host/runtime allocations and Vulkan heap use separately accounted.
+- **Safety:** Preserve the existing experimental backend as diagnostic-only until the upstream core is integrated and regression-tested.
 
 ## Target device
 
