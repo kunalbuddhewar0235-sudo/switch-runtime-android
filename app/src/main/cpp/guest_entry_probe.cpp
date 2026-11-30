@@ -71,6 +71,7 @@ const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept
 GuestEntryProbeStatus run_guest_entry_roundtrip_probe(
     GuestEntryProbeDiagnostics* diagnostics) noexcept {
 #if !defined(__aarch64__)
+    (void)diagnostics;
     return GuestEntryProbeStatus::NotAarch64;
 #else
     // Keep this diagnostic isolated on the dedicated worker. The cooperative
