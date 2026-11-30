@@ -65,3 +65,10 @@ Requires Android SDK 35 and NDK 27.2.12479018. GitHub Actions builds the debug A
 6. Add telemetry-driven DRS and validate on Adreno 810.
 
 Firmware and cryptographic keys are not distributed by this project. Any content support must respect the user's legal rights.
+
+
+## Local firmware analysis (no GitHub Actions runner)
+
+For users who prefer not to use metered GitHub Actions, the repository includes an experimental Android Termux workflow that builds upstream NSTool locally and extracts a user-supplied firmware ZIP on-device.
+
+See [Local firmware extraction on Android (Termux)](docs/LOCAL_FIRMWARE_EXTRACTION_TERMUX.md). It requires the user's own legally obtained key files and does not upload firmware or keys. Termux compilation and full firmware extraction have not yet been validated on every Android device.
