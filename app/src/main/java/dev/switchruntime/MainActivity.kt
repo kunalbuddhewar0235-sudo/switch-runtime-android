@@ -1,10 +1,22 @@
 package dev.switchruntime
 
 import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
     private external fun nativeRuntimeVersion(): String
@@ -14,12 +26,20 @@ class MainActivity : Activity() {
     private external fun nativeGuestExecutionStatus(): String
     private external fun nativeMemoryPlatformDiagnostics(): String
 
+    private lateinit var diagnosticsView: TextView
+    private lateinit var runButton: Button
+    private lateinit var saveButton: Button
+    @Volatile private var latestDiagnosticReport: String = ""
+    @Volatile private var diagnosticsReady: Boolean = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 40, 32, 32)
         }
+
         fun addLine(value: String, size: Float = 16f) {
             content.addView(TextView(this).apply {
                 text = value
@@ -27,6 +47,7 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 20)
             })
         }
+
         addLine("Switch Translation Runtime", 26f)
         addLine("Native-first execution; targeted translation at incompatible boundaries")
         addLine("Build: 0.2.0-dev")
@@ -35,10 +56,176 @@ class MainActivity : Activity() {
         addLine(nativeVulkanCapabilities())
         addLine(nativeMemoryBudgetSummary())
         addLine(nativeGuestExecutionStatus())
-        addLine("On-device memory capability test:")
-        addLine(nativeMemoryPlatformDiagnostics())
-        addLine("Status: host ABI and on-device executable-mapping probes passed; ELF64/AArch64 validation, guest segment mapping, relative relocations, TLS template preparation, per-thread guest TLS mapping, and host worker pthread implemented. Host TPIDR_EL0 capture and host SIGUSR2 alternate-stack probe are diagnostic only; neither validates guest-phase signal safety. Guest TPIDR_EL0 switching, synchronous guest-fault recovery, signal-safe guest exit, syscall bridges, guest entry execution, and NVN/Maxwell translation remain in development.")
+
+        addLine("On-device diagnostics", 20f)
+        addLine(
+            "Run the tests, then save and share the complete report. " +
+                "The report is stored in Downloads/SwitchRuntime."
+        )
+
+        runButton = Button(this).apply {
+            text = "Run Diagnostics"
+            setOnClickListener { runDiagnostics() }
+        }
+        content.addView(runButton)
+
+        saveButton = Button(this).apply {
+            text = "Save & Share Diagnostic Log"
+            isEnabled = false
+            setOnClickListener { saveAndShareDiagnosticLog() }
+        }
+        content.addView(saveButton)
+
+        diagnosticsView = TextView(this).apply {
+            textSize = 14f
+            setTextIsSelectable(true)
+            setPadding(0, 20, 0, 24)
+            text = "Diagnostics have not been run yet. Tap Run Diagnostics."
+        }
+        content.addView(diagnosticsView)
+
         setContentView(ScrollView(this).apply { addView(content) })
+        runDiagnostics()
+    }
+
+    private fun collectDiagnosticReport(): String {
+        val timestamp = SimpleDateFormat(
+            "yyyy-MM-dd HH:mm:ss z", Locale.US
+        ).format(Date())
+        val appVersion = try {
+            @Suppress("DEPRECATION")
+            val info = packageManager.getPackageInfo(packageName, 0)
+            "${info.versionName} (${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
+        } catch (_: Exception) {
+            "unknown"
+        }
+
+        return buildString {
+            appendLine("Switch Translation Runtime diagnostic report")
+            appendLine("Timestamp: $timestamp")
+            appendLine("App version: $appVersion")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
+            appendLine()
+            appendLine("=== Runtime ===")
+            appendLine(nativeRuntimeVersion())
+            appendLine()
+            appendLine("=== Host ABI ===")
+            appendLine(nativeHostAbi())
+            appendLine()
+            appendLine("=== Vulkan ===")
+            appendLine(nativeVulkanCapabilities())
+            appendLine()
+            appendLine("=== Memory budget ===")
+            appendLine(nativeMemoryBudgetSummary())
+            appendLine()
+            appendLine("=== Guest execution implementation status ===")
+            appendLine(nativeGuestExecutionStatus())
+            appendLine()
+            appendLine("=== On-device diagnostic tests ===")
+            appendLine(nativeMemoryPlatformDiagnostics())
+            appendLine()
+            appendLine("=== Safety ===")
+            appendLine("General Switch module/game execution remains disabled.")
+        }
+    }
+
+    private fun runDiagnostics() {
+        runButton.isEnabled = false
+        saveButton.isEnabled = false
+        diagnosticsView.text = "Running on-device diagnostics. Please wait..."
+        Thread {
+            val report = try {
+                collectDiagnosticReport()
+            } catch (error: Throwable) {
+                "Diagnostic collection failed: ${error.javaClass.simpleName}: ${error.message}"
+            }
+            latestDiagnosticReport = report
+            diagnosticsReady = true
+            runOnUiThread {
+                diagnosticsView.text = report
+                runButton.isEnabled = true
+                saveButton.isEnabled = true
+            }
+        }.start()
+    }
+
+    private fun saveAndShareDiagnosticLog() {
+        val report = latestDiagnosticReport
+        if (!diagnosticsReady || report.isBlank()) {
+            Toast.makeText(this, "Run diagnostics first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            Toast.makeText(
+                this,
+                "Automatic Downloads export requires Android 10 or newer. The report is visible above; use Select all and Copy.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        saveButton.isEnabled = false
+        try {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val fileName = "switch-runtime-diagnostics-$stamp.txt"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/SwitchRuntime"
+                )
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+
+            val resolver = contentResolver
+            val uri: Uri = resolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                values
+            ) ?: throw IllegalStateException("Android could not create the log file")
+
+            try {
+                resolver.openOutputStream(uri, "w")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(report)
+                } ?: throw IllegalStateException("Could not open the diagnostic file")
+                val completed = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                resolver.update(uri, completed, null, null)
+
+                Toast.makeText(
+                    this,
+                    "Saved to Downloads/SwitchRuntime/$fileName",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Switch Runtime diagnostic log")
+                    putExtra(Intent.EXTRA_TEXT, "Switch Runtime diagnostic log attached.")
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = android.content.ClipData.newUri(
+                        contentResolver, "Diagnostic log", uri
+                    )
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(shareIntent, "Share diagnostic log"))
+            } catch (error: Throwable) {
+                resolver.delete(uri, null, null)
+                throw error
+            }
+        } catch (error: Throwable) {
+            Toast.makeText(
+                this,
+                "Could not save diagnostic log: ${error.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        } finally {
+            saveButton.isEnabled = true
+        }
     }
 
     companion object {
