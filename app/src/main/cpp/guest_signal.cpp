@@ -56,7 +56,7 @@ bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept
         if (header->size < sizeof(Aarch64ContextHeader) ||
             (header->size & 15U) != 0 ||
             header->size > remaining)
-            return false;
+            break;
         if (header->magic == kEsrContextMagic &&
             header->size >= sizeof(Aarch64EsrContext)) {
             const auto* esr_context =
@@ -64,12 +64,32 @@ bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept
             const std::uint64_t esr = esr_context->esr;
             const auto exception_class =
                 static_cast<std::uint32_t>((esr >> 26U) & 0x3fU);
-            if (exception_class != kExceptionClassBrk64) return false;
-            immediate = static_cast<std::uint16_t>(esr & 0xffffU);
-            return true;
+            if (exception_class == kExceptionClassBrk64) {
+                immediate = static_cast<std::uint16_t>(esr & 0xffffU);
+                return true;
+            }
+            return false;
         }
         cursor += header->size;
     }
+
+    // Android kernels may omit the optional ESR record from the signal frame.
+    // For a kernel-classified breakpoint only, decode the instruction at the
+    // synchronous fault PC. SIGTRAP is raised while executing this mapped
+    // instruction, so this avoids depending on ESR-context availability.
+    constexpr int kTrapBreakpoint = 1; // Linux TRAP_BRKPT
+    if (mc.pc == 0 || (mc.pc & 3U) != 0) return false;
+    const auto* instruction =
+        reinterpret_cast<const volatile std::uint32_t*>(
+            static_cast<std::uintptr_t>(mc.pc));
+    const std::uint32_t word = *instruction;
+    constexpr std::uint32_t kBrkEncodingMask = 0xffe0001fU;
+    constexpr std::uint32_t kBrkEncoding = 0xd4200000U;
+    if (word != 0 && (word & kBrkEncodingMask) == kBrkEncoding) {
+        immediate = static_cast<std::uint16_t>((word >> 5U) & 0xffffU);
+        return true;
+    }
+    (void)kTrapBreakpoint;
     return false;
 }
 #endif
@@ -243,7 +263,8 @@ void switchruntime_guest_signal_dispatch(int signal_number,
 
     if (signal_number == SIGTRAP) {
         std::uint16_t immediate = 0;
-        if (!find_brk_immediate(machine, immediate)) {
+        if (info == nullptr || info->si_code != 1 ||
+            !find_brk_immediate(machine, immediate)) {
             guest->trap.kind = GuestTrapKind::InvalidTrap;
         } else if (immediate == kGuestYieldImmediate) {
             guest->trap.kind = GuestTrapKind::Yield;
