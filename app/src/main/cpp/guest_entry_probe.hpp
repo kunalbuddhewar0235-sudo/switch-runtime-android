@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 namespace switchruntime {
 
 // Runs fixed, runtime-generated AArch64 stubs on the dedicated worker.
@@ -35,7 +37,21 @@ enum class GuestEntryProbeStatus : unsigned {
     GuestYieldPcMismatch = 25
 };
 
-GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept;
+struct GuestEntryProbeDiagnostics final {
+    std::uint32_t run_status = 0xffffffffU;
+    std::uint32_t trap_kind = 0xffffffffU;
+    std::uint32_t signal_number = 0;
+    std::int32_t signal_code = 0;
+    std::uint64_t trap_pc = 0;
+    std::uint64_t fault_address = 0;
+    std::uint64_t guest_pc = 0;
+    std::uint64_t guest_lr = 0;
+    std::uint64_t guest_sp = 0;
+    std::uint32_t trap_count = 0;
+};
+
+GuestEntryProbeStatus run_guest_entry_roundtrip_probe(
+    GuestEntryProbeDiagnostics* diagnostics = nullptr) noexcept;
 const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept;
 
 } // namespace switchruntime
