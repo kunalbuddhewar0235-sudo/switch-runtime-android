@@ -37,11 +37,25 @@ The original retail Horizon kernel is Nintendo proprietary software and is not a
 - Use Eden's content/container parsing and filesystem semantics; do not eagerly extract or preload the entire game.
 - Issue reads only for requested file ranges/pages/blocks. Use bounded, short-lived I/O buffers and release them after the consumer finishes.
 - Do not add emulator-managed persistent or in-memory caches for game assets, executable pages, decompressed blocks, translated code, shaders or Vulkan pipelines.
+- This prohibition applies to emulator-owned acceleration/storage caches, not guest-visible Horizon filesystem/save-data semantics or CPU cache-coherency operations. Preserve the latter as described below.
 - Do not add speculative read-ahead or background prefetch.
 - Avoid duplicate concurrent reads by coordinating outstanding requests, but do not retain completed data as a cache.
 - Use positional/asynchronous reads where the Android storage provider and file descriptor support them; otherwise use correct synchronous range reads.
-- Android/Linux filesystem page cache and GPU-driver internal implementation caches may still exist outside emulator control. The app must not claim to disable those system/driver caches.
+- Android/Linux filesystem page cache and GPU-driver internal implementation caches may still exist outside emulator control. The app must not claim to disable those system/driver caches. Likewise, host CPU hardware caches remain enabled for correctness and performance.
 - With no shader/pipeline cache, shader compilation and pipeline creation may repeat and cause longer loading or stutter. This is an accepted trade-off under the owner's no-cache requirement; measure it rather than silently re-enabling caches.
+
+## Preserve documented Horizon cache semantics
+
+The owner's no-emulator-cache requirement must not break guest-visible Horizon behaviour. Preserve these distinct mechanisms when the corresponding Horizon services/SVCs are implemented:
+
+- **NCM metadata database:** documented system-save metadata such as `meta/imkvdb.arc` stores CNMT-derived content metadata. This is Horizon content-management state, not an emulator asset cache; preserve the service's expected read/update semantics.
+- **BIS partition metadata invalidation:** BIS cache invalidation (including the documented MBR/GPT invalidation path) is part of filesystem correctness after relevant partition metadata changes. Preserve the guest-facing operation; do not replace it with a general game-data cache.
+- **SaveDataType::Cache:** this is a guest-visible persistent save-data category for applications. Preserve the Horizon filesystem/save-data API semantics where implemented. Do not silently repurpose it as an emulator-managed RAM cache or remove it because of the no-cache setting.
+- **CPU data-cache maintenance:** preserve the guest SVC/cache-maintenance semantics (flush/store/invalidate operations) and the host's required memory-coherency barriers. Do not attempt to disable the CPU's hardware data cache. Host implementation must translate the guest operation safely into supported host coherency operations; privileged guest operations must not execute directly in the Android app.
+- **NCA integrity metadata:** IVFC/hierarchical hash trees and compression metadata are integrity/storage-format structures, not proof of a decompressed-data cache. Verify content as required by the format without retaining a completed decompression cache.
+- **GPU shader/pipeline cache policy:** no precise Horizon policy is asserted here. Do not invent one; follow evidence from the pinned implementation and legal firmware research.
+
+The evidence currently available is public Switchbrew/libnx reverse-engineering documentation, not a complete independent disassembly of every retail Horizon firmware component. Treat the list as documented semantics to preserve, not a claim that every service is already implemented in this repository.
 
 ## Horizon and device integration
 
