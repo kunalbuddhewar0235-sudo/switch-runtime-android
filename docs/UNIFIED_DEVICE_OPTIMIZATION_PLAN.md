@@ -13,7 +13,7 @@ Use the pinned upstream Switch emulator as the source of Horizon-compatible kern
 - Horizon: reuse Eden's Horizon-compatible kernel/HLE and services. The original proprietary Switch kernel cannot simply replace Android's host kernel or run as an ordinary app component.
 - Storage: on-demand range/page reads only; no emulator-owned persistent/in-memory game-data, executable, decompression, code, shader or pipeline caches; no speculative prefetch. OS and driver internal caches remain outside app control.
 - Switch research: public format/ABI documentation and legally obtained firmware/test artifacts; derive reproducible tests and compatibility fixes.
-- Device work: Android Vulkan capability profiling, memory budget telemetry, shader/pipeline cache measurements, CPU/GPU frame-time profiling and thermal-aware scheduling.
+- Device work: Android Vulkan capability profiling, memory budget telemetry, no-cache shader/pipeline compile-cost measurements (not cache-hit-rate goals), CPU/GPU frame-time profiling and thermal-aware scheduling.
 - Existing project: preserve Kotlin UI, JNI diagnostics, memory accounting and experimental context backend until the new core demonstrably replaces a capability.
 
 ## 2. Existing integration seam assessment
@@ -100,7 +100,7 @@ Record device model, Android build, GPU vendor/device IDs, Vulkan API version, d
 ### Performance measurements
 - CPU guest execution time, host translation/dispatch time and scheduler wait time.
 - GPU execution time where timestamp queries are supported.
-- Shader compile time, pipeline-cache hit rate and cache disk/memory size.
+- Shader compile time and pipeline creation time under the required no-emulator-cache policy; report repeated compilation cost and stutter without introducing a cache.
 - Frame-time p50/p95/p99, missed frame deadlines and frame pacing.
 - Peak process PSS, native heap, mapped guest memory and Vulkan heap usage.
 - Thermal status and performance-hint state during a sustained run.
@@ -109,13 +109,28 @@ Do not assume Turnip is faster or more compatible on Adreno 810. Compare only dr
 
 ## 6. Memory policy
 
+### Snapdragon 7s Gen 3 / Adreno 810 tuning constraints
+
+The target SoC has a heterogeneous 1+3+4 CPU arrangement (Cortex-A720-class prime/performance cores and Cortex-A520-class efficiency cores), Adreno 810 graphics, and Vulkan 1.3 capability. The Android scheduler remains the authority for placement; do not hard-code core IDs or force frequencies. Keep the latency-sensitive guest worker runnable and avoid oversubscribing the four high-performance cores with background decompression/prefetch (prefetch is disabled by policy). Use Android performance hints only when available and measure their effect. [Qualcomm platform brief](https://docs.qualcomm.com/doc/87-78936-1/87-78936-1_REV_A_Snapdragon_7s_Gen_3_Mobile_Platform_Product_Brief.pdf)
+
+Device-specific acceptance profile:
+- Query actual device RAM, process memory class, memory pressure, Vulkan heap sizes/budgets and driver/API extensions at runtime; do not infer usable RAM from the SoC's theoretical maximum.
+- Keep the 4 GiB guest ceiling as accounting only. Commit guest pages lazily and enforce a configurable host-pressure guard well below Android low-memory kill thresholds.
+- Use bounded worker counts and back-pressure. Keep the guest execution worker separate from storage/UI/renderer work; avoid busy-wait loops.
+- Use positional range reads and short-lived buffers. Do not prefetch or retain completed reads.
+- Keep the stock Nothing OS Adreno driver as the correctness baseline. Do not bundle or select a custom Turnip driver automatically.
+- Prefer Vulkan only after querying required features/extensions and passing correctness tests; do not assume a Vulkan version number guarantees all renderer features.
+- Profile sustained frame-time and thermal behaviour (p50/p95/p99, missed deadlines, temperature/thermal status where Android exposes it), not only short peak FPS. Never force clocks or bypass thermal controls.
+- Because shader/pipeline caches are prohibited, measure cold and repeated compile/creation stalls and report them as an intentional policy cost. Do not quietly re-enable caching to improve benchmark results.
+
+
 The 4 GiB figure is a guest accounting ceiling, not a physical RAM reservation.
 - Allocate guest regions lazily and account committed/resident bytes separately from address-space size.
 - Query Android process memory headroom and Vulkan heap budgets before large allocations.
-- Bound shader and pipeline caches on disk and in memory.
+- Do not allocate emulator-owned shader/pipeline caches. Track transient compiler/pipeline memory and release it after use where the graphics API permits; driver-internal allocations remain outside app control.
 - Apply back-pressure and deterministic allocation failures before host OOM.
 - Keep guest, host, and Vulkan allocation telemetry distinct to prevent double counting.
-- Test allocation pressure, fragmentation, cache eviction and cleanup after crash/relaunch.
+- Test allocation pressure, fragmentation, transient-resource cleanup and cleanup after crash/relaunch.
 
 ## 7. Staged implementation and gates
 
