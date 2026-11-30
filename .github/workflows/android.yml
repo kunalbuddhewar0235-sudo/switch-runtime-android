@@ -107,14 +107,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Android SDK, NDK and CMake
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platforms;android-36
-            build-tools;36.0.0
-            ndk;30.0.16248370
-            cmake;3.31.6
+      - name: Install pinned Android SDK, NDK and CMake packages
+        run: |
+          sdkmanager --install "platforms;android-36"
+          sdkmanager --install "build-tools;36.0.0"
+          sdkmanager --install "ndk;30.0.16248370"
+          sdkmanager --install "cmake;3.31.6"
       - name: Build upstream Mainline arm64 debug APK
         working-directory: upstream/eden/src/android
         run: |
