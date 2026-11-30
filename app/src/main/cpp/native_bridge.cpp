@@ -16,6 +16,7 @@
 #include <sys/utsname.h>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 
 namespace {
 switchruntime::MemoryLedger ledger;
