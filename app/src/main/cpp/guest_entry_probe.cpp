@@ -68,7 +68,8 @@ const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept
     return "unknown guest entry probe status";
 }
 
-GuestEntryProbeStatus run_guest_entry_roundtrip_probe(\n    GuestEntryProbeDiagnostics* diagnostics) noexcept {
+GuestEntryProbeStatus run_guest_entry_roundtrip_probe(
+    GuestEntryProbeDiagnostics* diagnostics) noexcept {
 #if !defined(__aarch64__)
     return GuestEntryProbeStatus::NotAarch64;
 #else
