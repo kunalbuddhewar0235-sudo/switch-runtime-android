@@ -45,27 +45,15 @@ struct Aarch64EsrContext {
 
 constexpr std::uint32_t kEsrContextMagic = 0x45535201;
 constexpr std::uint32_t kExceptionClassBrk64 = 0x3c;
-constexpr std::uint32_t kBrkEncodingMask = 0xffe0001fU;
-constexpr std::uint32_t kBrkEncoding = 0xd4200000U;
+constexpr std::uint32_t kEsrContextMagic = 0x45535201;
+constexpr std::uint32_t kExceptionClassBrk64 = 0x3c;
 
-// Prefer decoding the actual instruction at the reported synchronous PC.
-// Some Android kernels expose an ESR record whose contents are not useful for
-// classifying the delivered SIGTRAP; the prior ESR-first implementation
-// rejected the trap immediately when that record's EC was not BRK64, even
-// when the faulting instruction was a valid BRK. If PC points past the BRK,
-// use the optional ESR record as the fallback.
+// The signal frame's ESR record is the authoritative source for the BRK
+// immediate. Do not dereference mc.pc here: a bad or stale PC could fault
+// recursively while already handling SIGTRAP. If Android omits the ESR
+// record, classify the event as InvalidTrap until the guest mapping can be
+// validated safely outside the signal handler.
 bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept {
-    if (mc.pc != 0 && (mc.pc & 3U) == 0) {
-        const auto* instruction =
-            reinterpret_cast<const volatile std::uint32_t*>(
-                static_cast<std::uintptr_t>(mc.pc));
-        const std::uint32_t word = *instruction;
-        if (word != 0 && (word & kBrkEncodingMask) == kBrkEncoding) {
-            immediate = static_cast<std::uint16_t>((word >> 5U) & 0xffffU);
-            return true;
-        }
-    }
-
     const auto* cursor = reinterpret_cast<const std::uint8_t*>(mc.__reserved);
     const auto* end = cursor + sizeof(mc.__reserved);
     while (cursor + sizeof(Aarch64ContextHeader) <= end) {
@@ -92,7 +80,6 @@ bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept
         cursor += header->size;
     }
     return false;
-}
 #endif
 
 } // namespace
@@ -154,6 +141,10 @@ bool GuestSignalGuard::install() noexcept {
         return false;
     }
 
+    // Snapshot every previous process action before replacing any one of
+    // them. Publish the chain table once and keep it immutable while signal
+    // handlers may be in flight. Later runs require the process actions to
+    // remain unchanged rather than racing a live signal handler with writes.
     for (std::size_t i = 0; i < kSignalCount; ++i) {
         if (::sigaction(signals_[i], nullptr, &old_actions_[i]) != 0) {
             restore();
@@ -190,12 +181,14 @@ void GuestSignalGuard::restore() noexcept {
 #if defined(__aarch64__)
     for (std::size_t i = actions_installed_; i > 0; --i) {
         if (::sigaction(signals_[i - 1], &old_actions_[i - 1], nullptr) != 0) {
+            // Continue restoring the remaining process-wide signal actions.
         }
     }
     actions_installed_ = 0;
     switchruntime_guest_active_frame.store(0, std::memory_order_release);
     if (stack_installed_ && ::sigaltstack(&old_stack_, nullptr) == 0)
         stack_installed_ = false;
+    // Never unmap a stack that the kernel may still use after a failed restore.
     if (alternate_stack_ != nullptr && !stack_installed_) {
         ::munmap(alternate_stack_, kAlternateStackSize);
         alternate_stack_ = nullptr;
@@ -277,6 +270,9 @@ void switchruntime_guest_signal_dispatch(int signal_number,
         guest->pc = fault_pc;
     }
 
+    // rt_sigreturn restores the guest register file, then transfers to the
+    // common assembly landing pad. x18 carries the private host frame pointer;
+    // the landing pad restores host SP/TLS/GPRs.
     machine.regs[18] = host_frame;
     machine.pc = reinterpret_cast<std::uintptr_t>(
         &switchruntime_aarch64_guest_signal_return);
