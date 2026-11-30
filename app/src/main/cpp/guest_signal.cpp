@@ -46,6 +46,11 @@ struct Aarch64EsrContext {
 constexpr std::uint32_t kEsrContextMagic = 0x45535201;
 constexpr std::uint32_t kExceptionClassBrk64 = 0x3c;
 
+// The signal frame's ESR record is the authoritative source for the BRK
+// immediate. Do not dereference mc.pc here: a bad or stale PC could fault
+// recursively while already handling SIGTRAP. If Android omits the ESR
+// record, classify the event as InvalidTrap until the guest mapping can be
+// validated safely outside the signal handler.
 bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept {
     const auto* cursor = reinterpret_cast<const std::uint8_t*>(mc.__reserved);
     const auto* end = cursor + sizeof(mc.__reserved);
@@ -72,26 +77,7 @@ bool find_brk_immediate(const mcontext_t& mc, std::uint16_t& immediate) noexcept
         }
         cursor += header->size;
     }
-
-    // Android kernels may omit the optional ESR record from the signal frame.
-    // For a kernel-classified breakpoint only, decode the instruction at the
-    // synchronous fault PC. SIGTRAP is raised while executing this mapped
-    // instruction, so this avoids depending on ESR-context availability.
-    constexpr int kTrapBreakpoint = 1; // Linux TRAP_BRKPT
-    if (mc.pc == 0 || (mc.pc & 3U) != 0) return false;
-    const auto* instruction =
-        reinterpret_cast<const volatile std::uint32_t*>(
-            static_cast<std::uintptr_t>(mc.pc));
-    const std::uint32_t word = *instruction;
-    constexpr std::uint32_t kBrkEncodingMask = 0xffe0001fU;
-    constexpr std::uint32_t kBrkEncoding = 0xd4200000U;
-    if (word != 0 && (word & kBrkEncodingMask) == kBrkEncoding) {
-        immediate = static_cast<std::uint16_t>((word >> 5U) & 0xffffU);
-        return true;
-    }
-    (void)kTrapBreakpoint;
     return false;
-}
 #endif
 
 } // namespace
@@ -283,8 +269,8 @@ void switchruntime_guest_signal_dispatch(int signal_number,
     }
 
     // rt_sigreturn restores the guest register file, then transfers to the
-    // common assembly landing pad. x18 is platform-reserved and carries the
-    // private host frame pointer; the landing pad restores host SP/TLS/GPRs.
+    // common assembly landing pad. x18 carries the private host frame pointer;
+    // the landing pad restores host SP/TLS/GPRs.
     machine.regs[18] = host_frame;
     machine.pc = reinterpret_cast<std::uintptr_t>(
         &switchruntime_aarch64_guest_signal_return);
