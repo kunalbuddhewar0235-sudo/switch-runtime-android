@@ -45,8 +45,6 @@ struct Aarch64EsrContext {
 
 constexpr std::uint32_t kEsrContextMagic = 0x45535201;
 constexpr std::uint32_t kExceptionClassBrk64 = 0x3c;
-constexpr std::uint32_t kEsrContextMagic = 0x45535201;
-constexpr std::uint32_t kExceptionClassBrk64 = 0x3c;
 
 // The signal frame's ESR record is the authoritative source for the BRK
 // immediate. Do not dereference mc.pc here: a bad or stale PC could fault
