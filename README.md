@@ -2,6 +2,27 @@
 
 An independent Android runtime targeting ARM64 Android devices with Vulkan-capable Adreno GPUs. Built from scratch; not based on Peanuts Native.
 
+## Firmware extraction in GitHub Actions
+
+The `.github/workflows/firmware-extraction.yml` workflow is a separate analysis utility. It uses the upstream ISC-licensed `hactool` 1.4.0 source to inspect and extract NCA filesystem sections from firmware archives supplied by the repository owner. It does not download Nintendo firmware or keys, and it does not bypass key protection.
+
+### One-time setup
+
+1. Use firmware and key material that you are legally entitled to use.
+2. Keep this repository private while working with proprietary firmware.
+3. Create a **private GitHub Release** in this repository and upload your own firmware ZIP (or 7z) as a release asset. Do not commit firmware binaries to Git.
+4. In **Settings → Secrets and variables → Actions**, add a repository secret named `SWITCH_KEYS_B64`. Its value must be the base64 encoding of a text keyset file containing the keys you are authorized to use. The keyset file can contain the applicable `prod.keys` entries and any required `title.keys` entries, in hactool's standard `key = HEX` format. Never put keys in workflow inputs, source files, logs, or artifacts.
+5. Open **Actions → Firmware extraction (user-supplied files) → Run workflow**. Enter the private release tag and the exact firmware archive asset filename.
+
+### Output and limitations
+
+- The workflow builds hactool from its upstream source, downloads only the named private release asset, and extracts each NCA's four filesystem sections into a one-day artifact named `switch-firmware-extracted`.
+- It includes per-NCA logs, a success/failure list, and an input SHA-256 manifest. Failed NCAs are reported individually; the job fails if no NCA can be extracted.
+- Temporary key material is removed at the end of the job. The decrypted output artifact is still sensitive: download it only to a trusted device and delete it when no longer needed.
+- A missing or outdated keyset, rights-managed content without the required title key, unsupported encryption/key generation, corrupt archive, or an unsupported NCA layout can prevent extraction. This workflow does not derive console secrets or defeat DRM.
+- CNMT metadata is stored inside metadata NCAs. The workflow extracts the NCA filesystem sections; interpreting CNMT records and correlating content IDs to program/control/data NCAs is a separate parser task and is not claimed as complete here.
+- This is an analysis pipeline, not an Android runtime feature. It does not make commercial games executable in the runtime.
+
 ## Core policy: native first, translate only when required
 
 This is a hybrid compatibility/translation runtime, not a console emulator.
