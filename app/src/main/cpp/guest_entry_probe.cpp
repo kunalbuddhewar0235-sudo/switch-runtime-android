@@ -61,6 +61,9 @@ const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept
         case GuestEntryProbeStatus::GuestStackPointerMismatch: return "guest SP capture mismatch";
         case GuestEntryProbeStatus::GuestSignalHandlerInstallFailed: return "guest signal handler installation failed";
         case GuestEntryProbeStatus::GuestYieldTrapMismatch: return "guest cooperative-yield trap mismatch";
+        case GuestEntryProbeStatus::GuestYieldRunStatusMismatch: return "guest yield run status was not Yielded";
+        case GuestEntryProbeStatus::GuestYieldTrapKindMismatch: return "guest yield signal was not classified as a Yield trap";
+        case GuestEntryProbeStatus::GuestYieldPcMismatch: return "guest yield resume PC did not advance past BRK";
     }
     return "unknown guest entry probe status";
 }
@@ -162,10 +165,12 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
                 return GuestEntryProbeStatus::GuestSignalHandlerInstallFailed;
             if (yielded.status == GuestRunStatus::SignalMaskFailed)
                 return GuestEntryProbeStatus::SignalMaskFailed;
-            if (yielded.status != GuestRunStatus::Yielded ||
-                yielded.trap.kind != GuestTrapKind::Yield ||
-                guest_context.pc != code_address + (code_size - 4U))
-                return GuestEntryProbeStatus::GuestYieldTrapMismatch;
+            if (yielded.status != GuestRunStatus::Yielded)
+                return GuestEntryProbeStatus::GuestYieldRunStatusMismatch;
+            if (yielded.trap.kind != GuestTrapKind::Yield)
+                return GuestEntryProbeStatus::GuestYieldTrapKindMismatch;
+            if (guest_context.pc != code_address + (code_size - 4U))
+                return GuestEntryProbeStatus::GuestYieldPcMismatch;
 
             const GuestRunResult resumed =
                 run_guest_cooperative(guest_context, no_services);
