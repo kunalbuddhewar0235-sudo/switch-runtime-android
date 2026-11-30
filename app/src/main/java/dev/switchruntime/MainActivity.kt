@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -29,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var diagnosticsView: TextView
     private lateinit var runButton: Button
     private lateinit var saveButton: Button
+    private lateinit var progressBar: ProgressBar
+    private lateinit var progressText: TextView
     @Volatile private var latestDiagnosticReport: String = ""
     @Volatile private var diagnosticsReady: Boolean = false
 
@@ -76,6 +79,20 @@ class MainActivity : Activity() {
         }
         content.addView(saveButton)
 
+        progressText = TextView(this).apply {
+            textSize = 14f
+            text = "Ready"
+            setPadding(0, 18, 0, 6)
+        }
+        content.addView(progressText)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
+            contentDescription = "Diagnostic test progress"
+        }
+        content.addView(progressBar)
+
         diagnosticsView = TextView(this).apply {
             textSize = 14f
             setTextIsSelectable(true)
@@ -89,16 +106,30 @@ class MainActivity : Activity() {
     }
 
     private fun collectDiagnosticReport(): String {
-        val timestamp = SimpleDateFormat(
-            "yyyy-MM-dd HH:mm:ss z", Locale.US
-        ).format(Date())
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US).format(Date())
         val appVersion = try {
             @Suppress("DEPRECATION")
             val info = packageManager.getPackageInfo(packageName, 0)
             "${info.versionName} (${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
-        } catch (_: Exception) {
-            "unknown"
+        } catch (_: Exception) { "unknown" }
+
+        val sections = mutableListOf<Pair<String, String>>()
+        fun capture(label: String, action: () -> String) {
+            updateDiagnosticProgress(progressBar.progress.coerceAtMost(85), "Checking: $label")
+            val value = try { action() } catch (error: Throwable) {
+                "FAILED to collect $label: ${error.javaClass.simpleName}: ${error.message}"
+            }
+            sections += label to value
+            updateDiagnosticProgress((20 + sections.size * 10).coerceAtMost(90), "Completed: $label")
         }
+
+        updateDiagnosticProgress(5, "Reading device and Android information")
+        capture("Runtime", ::nativeRuntimeVersion)
+        capture("Host ABI", ::nativeHostAbi)
+        capture("Vulkan", ::nativeVulkanCapabilities)
+        capture("Memory budget", ::nativeMemoryBudgetSummary)
+        capture("Guest execution implementation status", ::nativeGuestExecutionStatus)
+        capture("On-device diagnostic tests", ::nativeMemoryPlatformDiagnostics)
 
         return buildString {
             appendLine("Switch Translation Runtime diagnostic report")
@@ -107,43 +138,46 @@ class MainActivity : Activity() {
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
-            appendLine()
-            appendLine("=== Runtime ===")
-            appendLine(nativeRuntimeVersion())
-            appendLine()
-            appendLine("=== Host ABI ===")
-            appendLine(nativeHostAbi())
-            appendLine()
-            appendLine("=== Vulkan ===")
-            appendLine(nativeVulkanCapabilities())
-            appendLine()
-            appendLine("=== Memory budget ===")
-            appendLine(nativeMemoryBudgetSummary())
-            appendLine()
-            appendLine("=== Guest execution implementation status ===")
-            appendLine(nativeGuestExecutionStatus())
-            appendLine()
-            appendLine("=== On-device diagnostic tests ===")
-            appendLine(nativeMemoryPlatformDiagnostics())
+            sections.forEach { (label, value) ->
+                appendLine()
+                appendLine("=== $label ===")
+                appendLine(value)
+            }
             appendLine()
             appendLine("=== Safety ===")
             appendLine("General Switch module/game execution remains disabled.")
         }
     }
 
+    private fun updateDiagnosticProgress(value: Int, message: String) {
+        runOnUiThread {
+            progressBar.progress = value.coerceIn(0, 100)
+            progressText.text = "$message — ${progressBar.progress}%"
+        }
+    }
+
     private fun runDiagnostics() {
         runButton.isEnabled = false
         saveButton.isEnabled = false
+        diagnosticsReady = false
+        latestDiagnosticReport = ""
+        progressBar.progress = 0
+        progressBar.visibility = View.VISIBLE
+        progressText.text = "Starting diagnostics — 0%"
         diagnosticsView.text = "Running on-device diagnostics. Please wait..."
         Thread {
-            val report = try {
-                collectDiagnosticReport()
-            } catch (error: Throwable) {
+            val report = try { collectDiagnosticReport() } catch (error: Throwable) {
                 "Diagnostic collection failed: ${error.javaClass.simpleName}: ${error.message}"
             }
             latestDiagnosticReport = report
             diagnosticsReady = true
             runOnUiThread {
+                progressBar.progress = 100
+                progressText.text = if (report.startsWith("Diagnostic collection failed:")) {
+                    "Diagnostics finished with an error — 100%"
+                } else {
+                    "Diagnostics complete — 100%"
+                }
                 diagnosticsView.text = report
                 runButton.isEnabled = true
                 saveButton.isEnabled = true
