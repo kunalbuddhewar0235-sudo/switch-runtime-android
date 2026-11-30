@@ -117,6 +117,12 @@ jobs:
           sdkmanager --install "build-tools;36.0.0"
           sdkmanager --install "ndk;30.0.16248370"
           sdkmanager --install "cmake;3.31.6"
+      - name: Install host shader compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes glslang-tools
+          command -v glslangValidator
+          glslangValidator --version
       - name: Build upstream Mainline arm64 debug APK
         working-directory: upstream/eden/src/android
         run: |
