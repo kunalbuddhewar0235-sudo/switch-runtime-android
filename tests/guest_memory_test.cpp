@@ -10,6 +10,12 @@ int main() {
     switchruntime::GuestMemory memory(ledger);
     using switchruntime::GuestPermission;
     assert(memory.map(0x10000, 4096, GuestPermission::Read | GuestPermission::Write | GuestPermission::Execute));
+    // Firmware analysis shows explicit zeroing paths; host anonymous mappings
+    // must provide the same observable zero-initialization without eager faults.
+    std::array<std::uint8_t, 16> initially_zero{};
+    std::array<std::uint8_t, 16> first_read{};
+    assert(memory.read(0x10000, first_read.data(), first_read.size()));
+    assert(first_read == initially_zero);
     assert(!memory.map(0x10000, 4096, GuestPermission::Read));
     const std::array<std::uint8_t, 4> data{1,2,3,4};
     const auto* direct = memory.host_address(0x10020, data.size(), GuestPermission::Read);
