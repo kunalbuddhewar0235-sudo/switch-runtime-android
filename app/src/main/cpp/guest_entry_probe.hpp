@@ -29,7 +29,10 @@ enum class GuestEntryProbeStatus : unsigned {
     GuestFpStateMismatch = 19,
     GuestStackPointerMismatch = 20,
     GuestSignalHandlerInstallFailed = 21,
-    GuestYieldTrapMismatch = 22
+    GuestYieldTrapMismatch = 22,
+    GuestYieldRunStatusMismatch = 23,
+    GuestYieldTrapKindMismatch = 24,
+    GuestYieldPcMismatch = 25
 };
 
 GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept;
