@@ -21,7 +21,8 @@ Grant storage access. Then install and build upstream NSTool:
 
 ```sh
 pkg update -y
-pkg install -y git
+pkg install -y git gh
+gh auth login
 git clone https://github.com/kunalbuddhewar0235-sudo/switch-runtime-android.git
 cd switch-runtime-android
 bash tools/build-nstool-termux.sh
