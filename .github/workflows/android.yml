@@ -66,3 +66,91 @@ jobs:
           name: switch-runtime-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  upstream-pin-audit:
+    name: Verify pinned Eden provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout integration repository
+        uses: actions/checkout@v4
+      - name: Checkout pinned Eden source
+        uses: actions/checkout@v4
+        with:
+          repository: eden-emulator/mirror
+          ref: ef22d01ad266118edfd67c7e04a07e4f019023a8
+          path: third_party/eden/source
+          fetch-depth: 1
+      - name: Verify immutable revision and licence metadata
+        run: |
+          test "$(git -C third_party/eden/source rev-parse HEAD)" = "ef22d01ad266118edfd67c7e04a07e4f019023a8"
+          grep -q "GNU GENERAL PUBLIC LICENSE" third_party/eden/source/LICENSE.txt
+          grep -q "GPLv3 (or any later version)" third_party/eden/source/README.md
+          grep -q '"commit": "ef22d01ad266118edfd67c7e04a07e4f019023a8"' third_party/eden/UPSTREAM.json
+          python3 -c 'import json; d=json.load(open("third_party/eden/source/cpmfile.json")); print("Pinned Eden dependencies:", len(d)); assert len(d) > 0'
+
+  upstream-android-arm64:
+    name: Build pinned Eden Android arm64 in isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout pinned Eden source
+        uses: actions/checkout@v4
+        with:
+          repository: eden-emulator/mirror
+          ref: ef22d01ad266118edfd67c7e04a07e4f019023a8
+          path: upstream/eden
+          submodules: recursive
+          fetch-depth: 1
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install pinned Android SDK, NDK and CMake packages
+        run: |
+          sdkmanager --install "platforms;android-36"
+          sdkmanager --install "build-tools;36.0.0"
+          sdkmanager --install "ndk;30.0.16248370"
+          sdkmanager --install "cmake;3.31.6"
+      - name: Install host shader compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes glslang-tools
+          command -v glslangValidator
+          glslangValidator --version
+      - name: Build upstream Mainline arm64 debug APK
+        working-directory: upstream/eden/src/android
+        run: |
+          chmod +x ./gradlew
+          cat > eden-ci.init.gradle <<'EOF'
+          gradle.projectsEvaluated {
+              def app = gradle.rootProject.project(':app')
+              def cmakeConfigure = app.tasks.matching {
+                  it.name == 'configureCMakeDebug[arm64-v8a]'
+              }
+              if (cmakeConfigure.empty) {
+                  throw new GradleException('Expected Android CMake configure task was not created; refusing to compile Kotlin without generated SDL Java sources.')
+              }
+              app.tasks.named('compileMainlineDebugKotlin').configure {
+                  dependsOn(cmakeConfigure)
+              }
+          }
+          EOF
+          ./gradlew --no-daemon --stacktrace -I eden-ci.init.gradle :app:assembleMainlineDebug
+          test -d ../../externals/generated/sdl/java/org/libsdl/app
+          find ../../externals/generated/sdl/java/org/libsdl/app -maxdepth 1 -type f -name '*.java' -print
+      - name: Verify arm64 APK was produced
+        run: |
+          find upstream/eden/src/android/app/build/outputs/apk -type f -name '*.apk' -print
+          test -n "$(find upstream/eden/src/android/app/build/outputs/apk -type f -name '*.apk' -print -quit)"
+      - name: Upload isolated upstream APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: eden-pinned-arm64-debug-apk
+          path: upstream/eden/src/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

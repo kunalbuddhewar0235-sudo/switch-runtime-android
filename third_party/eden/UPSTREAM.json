@@ -1,0 +1,19 @@
+{
+  "project_license": "GPL-3.0-or-later",
+  "upstream": {
+    "name": "Eden",
+    "repository": "eden-emulator/mirror",
+    "canonical_origin": "https://git.eden-emu.dev/eden-emu/eden",
+    "commit": "ef22d01ad266118edfd67c7e04a07e4f019023a8",
+    "commit_date_utc": "2026-11-29T15:35:14Z",
+    "license": "GPL-3.0-or-later"
+  },
+  "device_target": {
+    "abi": "arm64-v8a",
+    "soc": "Qualcomm Snapdragon 7s Gen 3",
+    "gpu": "Adreno 810",
+    "android": "17",
+    "guest_accounting_limit_bytes": 4294967296
+  },
+  "integration_status": "pinned-for-audit-not-yet-integrated"
+}
