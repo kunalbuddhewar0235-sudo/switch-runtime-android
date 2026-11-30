@@ -6,9 +6,12 @@ Status: engineering plan and repository seam assessment; no upstream code import
 
 ## 1. Architecture decision
 
-Use a mature upstream Switch emulator core as the compatibility implementation. Use Switch firmware/ABI research to close correctness gaps and host-device profiling to optimise the Android port. Do not build a second complete emulator beside the upstream core.
+Use the pinned upstream Switch emulator as the source of Horizon-compatible kernel/HLE, loader, filesystem and GPU compatibility. Owner-selected CPU target is direct AArch64 execution without JIT/translation where safely supportable; do not mislabel Dynarmic JIT as native execution. Owner-selected storage policy is strict demand-read with no emulator-managed game, executable, decompression, translated-code, shader or pipeline caches. See `docs/NATIVE_EXECUTION_AND_DEMAND_READ_POLICY.md` for feasibility limits and acceptance gates.
 
 - Upstream core candidate: Eden, pinned for evaluation at ef22d01ad266118edfd67c7e04a07e4f019023a8; dependency/file-level audit and reproducible Android build remain mandatory.
+- CPU execution preference: direct AArch64/native guest user-mode execution only after host ABI, SVC, TLS, fault and thread safety are proven. Strict mode has no JIT fallback; unsupported operations fail explicitly.
+- Horizon: reuse Eden's Horizon-compatible kernel/HLE and services. The original proprietary Switch kernel cannot simply replace Android's host kernel or run as an ordinary app component.
+- Storage: on-demand range/page reads only; no emulator-owned persistent/in-memory game-data, executable, decompression, code, shader or pipeline caches; no speculative prefetch. OS and driver internal caches remain outside app control.
 - Switch research: public format/ABI documentation and legally obtained firmware/test artifacts; derive reproducible tests and compatibility fixes.
 - Device work: Android Vulkan capability profiling, memory budget telemetry, shader/pipeline cache measurements, CPU/GPU frame-time profiling and thermal-aware scheduling.
 - Existing project: preserve Kotlin UI, JNI diagnostics, memory accounting and experimental context backend until the new core demonstrably replaces a capability.
