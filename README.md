@@ -65,3 +65,9 @@ Requires Android SDK 35 and NDK 27.2.12479018. GitHub Actions builds the debug A
 6. Add telemetry-driven DRS and validate on Adreno 810.
 
 Firmware and cryptographic keys are not distributed by this project. Any content support must respect the user's legal rights.
+
+## Licensing
+
+This project is licensed under the GNU General Public License, version 3 or (at your option) any later version. See [COPYING](COPYING).
+
+Third-party components retain their own applicable copyright and licence notices. The project will maintain a component-level dependency and provenance inventory; the top-level licence does not replace those obligations.
