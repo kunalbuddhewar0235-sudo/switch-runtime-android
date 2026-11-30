@@ -88,3 +88,45 @@ jobs:
           grep -q "GPLv3 (or any later version)" third_party/eden/source/README.md
           grep -q '"commit": "ef22d01ad266118edfd67c7e04a07e4f019023a8"' third_party/eden/UPSTREAM.json
           python3 -c 'import json; d=json.load(open("third_party/eden/source/cpmfile.json")); print("Pinned Eden dependencies:", len(d)); assert len(d) > 0'
+
+  upstream-android-arm64:
+    name: Build pinned Eden Android arm64 in isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout pinned Eden source
+        uses: actions/checkout@v4
+        with:
+          repository: eden-emulator/mirror
+          ref: ef22d01ad266118edfd67c7e04a07e4f019023a8
+          path: upstream/eden
+          submodules: recursive
+          fetch-depth: 1
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK, NDK and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-36
+            build-tools;36.0.0
+            ndk;30.0.16248370
+            cmake;3.31.6
+      - name: Build upstream Mainline arm64 debug APK
+        working-directory: upstream/eden/src/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleMainlineDebug
+      - name: Verify arm64 APK was produced
+        run: |
+          find upstream/eden/src/android/app/build/outputs/apk -type f -name '*.apk' -print
+          test -n "$(find upstream/eden/src/android/app/build/outputs/apk -type f -name '*.apk' -print -quit)"
+      - name: Upload isolated upstream APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: eden-pinned-arm64-debug-apk
+          path: upstream/eden/src/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
