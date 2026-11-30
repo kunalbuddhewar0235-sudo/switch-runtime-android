@@ -92,7 +92,11 @@ bool GuestMemory::map(std::uint64_t address, std::size_t size, GuestPermission p
         ledger_.release_guest(size);
         return false;
     }
-    std::memset(backing, 0, size);
+    // Anonymous private mappings are guaranteed zero-filled by the kernel.
+    // Keep them lazy: eagerly memset()ing the whole guest range faults every
+    // page in and duplicates the zeroing work already provided on first touch.
+    // Horizon's firmware has a dedicated 64-byte DC ZVA zeroing path; we do
+    // not execute that privileged/host-specific instruction in guest memory.
     if (::mprotect(backing, size, native_protection(permissions)) != 0) {
         ::munmap(backing, size);
         ledger_.release_guest(size);
