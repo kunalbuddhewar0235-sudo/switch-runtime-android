@@ -68,7 +68,7 @@ const char* guest_entry_probe_status_name(GuestEntryProbeStatus status) noexcept
     return "unknown guest entry probe status";
 }
 
-GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
+GuestEntryProbeStatus run_guest_entry_roundtrip_probe(\n    GuestEntryProbeDiagnostics* diagnostics) noexcept {
 #if !defined(__aarch64__)
     return GuestEntryProbeStatus::NotAarch64;
 #else
@@ -161,6 +161,18 @@ GuestEntryProbeStatus run_guest_entry_roundtrip_probe() noexcept {
             const GuestSvcDispatcher no_services;
             const GuestRunResult yielded =
                 run_guest_cooperative(guest_context, no_services);
+            if (diagnostics != nullptr) {
+                diagnostics->run_status = static_cast<std::uint32_t>(yielded.status);
+                diagnostics->trap_kind = static_cast<std::uint32_t>(yielded.trap.kind);
+                diagnostics->signal_number = yielded.trap.signal_number;
+                diagnostics->signal_code = yielded.trap.signal_code;
+                diagnostics->trap_pc = yielded.trap.pc;
+                diagnostics->fault_address = yielded.trap.fault_address;
+                diagnostics->guest_pc = guest_context.pc;
+                diagnostics->guest_lr = guest_context.x[30];
+                diagnostics->guest_sp = guest_context.sp;
+                diagnostics->trap_count = static_cast<std::uint32_t>(yielded.trap_count);
+            }
             if (yielded.status == GuestRunStatus::SignalSetupFailed)
                 return GuestEntryProbeStatus::GuestSignalHandlerInstallFailed;
             if (yielded.status == GuestRunStatus::SignalMaskFailed)
