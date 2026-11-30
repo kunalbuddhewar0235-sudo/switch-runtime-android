@@ -1,0 +1,146 @@
+name: Firmware extraction (user-supplied files)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag of the PRIVATE GitHub Release containing your own firmware ZIP"
+        required: true
+        type: string
+      asset_name:
+        description: "Exact firmware ZIP asset filename"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-extraction-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout runtime
+        uses: actions/checkout@v4
+
+      - name: Install build and archive dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git libmbedtls-dev libusb-1.0-0-dev \
+            pkg-config zlib1g-dev unzip p7zip-full
+
+      - name: Download hactool source
+        run: |
+          git clone --depth 1 --branch hactool-1.4.0 \
+            https://github.com/SciresM/hactool.git "$RUNNER_TEMP/hactool"
+          cp "$RUNNER_TEMP/hactool/config.mk.template" "$RUNNER_TEMP/hactool/config.mk"
+          make -C "$RUNNER_TEMP/hactool" -j2
+
+      - name: Download your private firmware release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/firmware-input"
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "$ASSET_NAME" \
+            --dir "$RUNNER_TEMP/firmware-input"
+          test -s "$RUNNER_TEMP/firmware-input/$ASSET_NAME"
+
+      - name: Prepare keys without exposing them
+        env:
+          SWITCH_KEYS_B64: ${{ secrets.SWITCH_KEYS_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SWITCH_KEYS_B64:-}" ]; then
+            echo "::error::Missing SWITCH_KEYS_B64 repository secret. Add your own legally obtained key file as base64."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$SWITCH_KEYS_B64" | base64 --decode > "$RUNNER_TEMP/switch.keys"
+          test -s "$RUNNER_TEMP/switch.keys"
+          unset SWITCH_KEYS_B64
+
+      - name: Extract archive and decrypt supported NCA content
+        env:
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          set -euo pipefail
+          INPUT="$RUNNER_TEMP/firmware-input/$ASSET_NAME"
+          WORK="$RUNNER_TEMP/firmware-work"
+          OUT="$RUNNER_TEMP/firmware-output"
+          HACTOOL="$RUNNER_TEMP/hactool/hactool"
+          mkdir -p "$WORK" "$OUT"
+
+          case "$ASSET_NAME" in
+            *.zip|*.ZIP) unzip -q "$INPUT" -d "$WORK" ;;
+            *.7z|*.7Z) 7z x -y "-o$WORK" "$INPUT" >/dev/null ;;
+            *) echo "::error::Upload a ZIP or 7z firmware archive as the release asset."; exit 1 ;;
+          esac
+
+          find "$WORK" -type f -print0 | sort -z > "$RUNNER_TEMP/all-files.list"
+          find "$WORK" -type f \( -iname '*.nca' -o -iname '*.cnmt.nca' \) -print0 \
+            | sort -z > "$RUNNER_TEMP/nca-files.list"
+
+          NCA_COUNT=$(tr -cd '\0' < "$RUNNER_TEMP/nca-files.list" | wc -c)
+          if [ "$NCA_COUNT" -eq 0 ]; then
+            echo "::error::No NCA files found in the supplied archive."
+            exit 1
+          fi
+
+          printf 'Found %s NCA files.\n' "$NCA_COUNT" | tee "$OUT/summary.txt"
+          SUCCESS=0
+          FAILED=0
+          while IFS= read -r -d '' FILE; do
+            NAME=$(basename "$FILE")
+            DEST="$OUT/${NAME%.nca}"
+            mkdir -p "$DEST"
+            echo "Processing $NAME"
+            if "$HACTOOL" -k "$RUNNER_TEMP/switch.keys" -t nca -y \
+              "--section0dir=$DEST/section0" \
+              "--section1dir=$DEST/section1" \
+              "--section2dir=$DEST/section2" \
+              "--section3dir=$DEST/section3" \
+              "$FILE" > "$DEST/hactool.log" 2>&1; then
+              SUCCESS=$((SUCCESS + 1))
+              printf 'OK  %s\n' "$NAME" >> "$OUT/nca-results.txt"
+            else
+              FAILED=$((FAILED + 1))
+              printf 'FAIL %s\n' "$NAME" >> "$OUT/nca-results.txt"
+              echo "hactool could not fully process $NAME; see its log in the artifact."
+            fi
+          done < "$RUNNER_TEMP/nca-files.list"
+
+          printf '\nSuccessful NCA extractions: %s\nFailed NCA extractions: %s\n' \
+            "$SUCCESS" "$FAILED" | tee -a "$OUT/summary.txt"
+          if [ "$SUCCESS" -eq 0 ]; then
+            echo "::error::No NCA was successfully decrypted. Check key generation, title keys, archive integrity, and firmware compatibility."
+            exit 1
+          fi
+
+          # A manifest helps correlate extracted sections with the supplied firmware.
+          (cd "$WORK" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) \
+            > "$OUT/input-sha256-manifest.txt"
+
+      - name: Remove temporary key material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/switch.keys"
+          rm -rf "$RUNNER_TEMP/firmware-input" "$RUNNER_TEMP/firmware-work"
+
+      - name: Upload extracted firmware analysis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: switch-firmware-extracted
+          path: ${{ runner.temp }}/firmware-output/
+          if-no-files-found: warn
+          retention-days: 1
