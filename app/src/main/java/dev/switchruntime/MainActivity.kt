@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
+import android.view.MotionEvent
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -47,6 +49,10 @@ class MainActivity : Activity() {
     private var sessionGameUri: String? = null
     private var pendingContentKind: String? = null
     private var sessionAutoRotate = true
+    private var sessionPaused = false
+    private var sessionTouchControls = true
+    private var edgeSwipeStartX = Float.NaN
+    private var edgeSwipeStartY = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -98,6 +104,7 @@ class MainActivity : Activity() {
         requestedOrientation = if (target == PAGE_SESSION) {
             if (sessionAutoRotate) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (target == PAGE_SESSION) enterImmersiveSession() else leaveImmersiveSession()
         page.removeAllViews()
         navLibrary.setTextColor(if (target == PAGE_LIBRARY) ACCENT else MUTED)
         navRuntimes.setTextColor(if (target == PAGE_RUNTIMES) ACCENT else MUTED)
@@ -192,9 +199,9 @@ class MainActivity : Activity() {
             showPage(PAGE_LIBRARY)
             return
         }
-        page.addView(actionButton("←  GAME DETAILS") { selectedGameUri = uri; showPage(PAGE_LIBRARY) })
-        page.addView(label(game.optString("name", "Game"), 22, WHITE, true))
-        page.addView(label("GAME SESSION · LANDSCAPE · SENSOR ROTATION", 10, ACCENT, true))
+        page.addView(label(game.optString("name", "Game"), 18, WHITE, true))
+        page.addView(label("IMMERSIVE LANDSCAPE · SWIPE IN FROM EITHER EDGE FOR SESSION MENU", 10, ACCENT, true))
+        page.addView(actionButton("SESSION MENU  ·  SWIPE FROM LEFT OR RIGHT EDGE") { showSessionMenu() })
         SnLog.info("game_session_opened", "sensor landscape requested")
         page.addView(actionButton(if (sessionAutoRotate) "AUTO ROTATE: ON  ·  TAP TO LOCK" else "AUTO ROTATE: OFF  ·  TAP TO ENABLE") {
             sessionAutoRotate = !sessionAutoRotate
@@ -206,7 +213,10 @@ class MainActivity : Activity() {
         controllerCard.addView(label("Eden-inspired layout · multi-touch buttons and analog area", 12, MUTED))
         val controllerStatus = label("Input bridge ready · no buttons pressed", 11, WHITE)
         val controller = SnControllerView(this).apply {
+            isEnabled = sessionTouchControls && !sessionPaused
+            alpha = if (sessionPaused) 0.35f else 1.0f
             onStateChanged = { state ->
+                if (sessionPaused || !sessionTouchControls) return@SnControllerView
                 val buttons = state.buttons
                 val bitIndex = mapOf(
                     "A" to 0, "B" to 1, "X" to 2, "Y" to 3,
@@ -226,10 +236,131 @@ class MainActivity : Activity() {
         controllerCard.addView(controllerStatus)
         page.addView(controllerCard)
         val gate = card()
-        gate.addView(label("RUNTIME EXECUTION BLOCKED", 12, WARNING, true))
+        gate.addView(label(if (sessionPaused) "SESSION PAUSED · INPUT PREVIEW ONLY" else "RUNTIME EXECUTION BLOCKED", 12, WARNING, true))
         gate.addView(label("Touch events now flow through the SN event queue and JNI into a native controller-state snapshot. The guest input consumer is not connected yet, so this does not control a running game. CPU context, Horizon services, title-content handling, NVN/Maxwell translation and Vulkan presentation remain incomplete.", 12, MUTED))
         gate.addView(label(safeDiagnostic { nativeControllerInputStatus() }, 11, MUTED))
         page.addView(gate)
+    }
+
+    private fun enterImmersiveSession() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        )
+        window.decorView.setOnSystemUiVisibilityChangeListener { visibility ->
+            val hidden = (visibility and View.SYSTEM_UI_FLAG_FULLSCREEN) != 0 &&
+                (visibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) != 0
+            if (currentPage == PAGE_SESSION && !hidden) window.decorView.post { enterImmersiveSession() }
+        }
+    }
+
+    private fun leaveImmersiveSession() {
+        window.decorView.setOnSystemUiVisibilityChangeListener(null)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (currentPage == PAGE_SESSION) {
+            val edgeWidth = dp(28).toFloat()
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    edgeSwipeStartX = if (event.x <= edgeWidth || event.x >= resources.displayMetrics.widthPixels - edgeWidth) event.x else Float.NaN
+                    edgeSwipeStartY = event.y
+                }
+                MotionEvent.ACTION_UP -> {
+                    val start = edgeSwipeStartX
+                    if (!start.isNaN()) {
+                        val dx = event.x - start
+                        val dy = event.y - edgeSwipeStartY
+                        if (kotlin.math.abs(dx) > dp(64) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
+                            edgeSwipeStartX = Float.NaN
+                            showSessionMenu()
+                            return true
+                        }
+                    }
+                    edgeSwipeStartX = Float.NaN
+                }
+                MotionEvent.ACTION_CANCEL -> edgeSwipeStartX = Float.NaN
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun showSessionMenu() {
+        if (currentPage != PAGE_SESSION) return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        panel.addView(label("SESSION CONTROL", 11, ACCENT, true))
+        panel.addView(label("Swipe in from either screen edge to open this panel.", 12, MUTED))
+        val pauseText = if (sessionPaused) "RESUME SESSION" else "PAUSE SESSION"
+        panel.addView(actionButton(pauseText) {
+            sessionPaused = !sessionPaused
+            SnLog.info("session_pause_changed", if (sessionPaused) "paused input preview" else "resumed input preview")
+            showPage(PAGE_SESSION)
+        })
+        panel.addView(actionButton("SETTINGS") { showSessionSettings() })
+        panel.addView(actionButton("SAVE SESSION SETTINGS") {
+            saveSessionSettings()
+            Toast.makeText(this, "Session settings saved", Toast.LENGTH_SHORT).show()
+        })
+        panel.addView(actionButton("EXIT SESSION") {
+            AlertDialog.Builder(this).setTitle("Exit session?")
+                .setMessage("Return to game details? The current session is only a controller preview; save-state capture is not available until guest execution exists.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Exit") { _, _ ->
+                    sessionPaused = false
+                    sessionGameUri = null
+                    selectedGameUri = null
+                    showPage(PAGE_LIBRARY)
+                }.show()
+        })
+        AlertDialog.Builder(this).setTitle("SN · Session menu").setView(panel)
+            .setNegativeButton("Close", null).show()
+    }
+
+    private fun showSessionSettings() {
+        val uri = sessionGameUri ?: return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val rotate = android.widget.Switch(this).apply {
+            text = "Allow landscape rotation"
+            isChecked = sessionAutoRotate
+        }
+        val controls = android.widget.Switch(this).apply {
+            text = "Touch controller enabled"
+            isChecked = sessionTouchControls
+        }
+        panel.addView(rotate)
+        panel.addView(controls)
+        panel.addView(label("Display stays immersive while the session is open. Graphics and performance options will become active when a renderer and guest runtime are implemented.", 12, MUTED))
+        AlertDialog.Builder(this).setTitle("Session settings").setView(panel)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply") { _, _ ->
+                sessionAutoRotate = rotate.isChecked
+                sessionTouchControls = controls.isChecked
+                saveSessionSettings()
+                showPage(PAGE_SESSION)
+            }.show()
+    }
+
+    private fun saveSessionSettings() {
+        val uri = sessionGameUri ?: return
+        val profile = profileFor(uri)
+        profile.put("sessionAutoRotate", sessionAutoRotate)
+        profile.put("sessionTouchControls", sessionTouchControls)
+        saveProfile(uri, profile)
     }
 
     private fun renderContentGroup(gameUri: String, kind: String, heading: String) {
@@ -627,8 +758,7 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() {
         if (currentPage == PAGE_SESSION) {
-            sessionGameUri = null
-            showPage(PAGE_LIBRARY)
+            showSessionMenu()
             return
         }
         super.onBackPressed()
