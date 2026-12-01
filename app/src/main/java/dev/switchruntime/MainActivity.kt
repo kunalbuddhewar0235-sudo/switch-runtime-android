@@ -552,7 +552,9 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (currentPage == PAGE_SESSION) {
+        val globalEdgeEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getBoolean(SETTING_EDGE_PANEL, true)
+        if (currentPage == PAGE_SESSION || globalEdgeEnabled) {
             val edgeWidth = dp(28).toFloat()
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -566,7 +568,9 @@ class MainActivity : Activity() {
                         val dy = event.y - edgeSwipeStartY
                         if (kotlin.math.abs(dx) > dp(64) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
                             edgeSwipeStartX = Float.NaN
-                            showSessionMenu(start < resources.displayMetrics.widthPixels / 2f)
+                            val fromLeft = start < resources.displayMetrics.widthPixels / 2f
+                            if (currentPage == PAGE_SESSION) showSessionMenu(fromLeft)
+                            else showGlobalQuickPanel(fromLeft)
                             return true
                         }
                     }
@@ -576,6 +580,44 @@ class MainActivity : Activity() {
             }
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    private fun showGlobalQuickPanel(fromLeftEdge: Boolean) {
+        if (currentPage == PAGE_SESSION) return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(12))
+            background = roundedPanel(Color.rgb(18, 23, 31), dp(18))
+        }
+        panel.addView(label("SN  /  QUICK PANEL", 11, ACCENT, true))
+        panel.addView(label("Quick access", 20, WHITE, true))
+        panel.addView(label("Swipe from either edge to open this panel.", 11, MUTED))
+        fun entry(title: String, target: String) {
+            panel.addView(actionButton(title) {
+                quickDialog.dismiss()
+                selectedGameUri = null
+                showPage(target)
+            })
+        }
+        val quickDialog = android.app.Dialog(this)
+        entry("HOME  ·  GAME LIBRARY", PAGE_LIBRARY)
+        entry("RUNTIME MANAGER", PAGE_RUNTIMES)
+        entry("DEVICE DIAGNOSTICS", PAGE_DEVICE)
+        entry("KEY MANAGER", PAGE_KEYS)
+        entry("SETTINGS", PAGE_SETTINGS)
+        panel.addView(actionButton("CLOSE") { quickDialog.dismiss() })
+        quickDialog.setContentView(panel)
+        quickDialog.window?.let { w ->
+            w.setBackgroundDrawableResource(android.R.color.transparent)
+            w.setLayout((resources.displayMetrics.widthPixels * 0.84f).toInt(), -2)
+            w.setGravity(if (fromLeftEdge) Gravity.LEFT or Gravity.CENTER_VERTICAL else Gravity.RIGHT or Gravity.CENTER_VERTICAL)
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val params = w.attributes
+            params.dimAmount = 0.42f
+            w.attributes = params
+        }
+        quickDialog.show()
+        quickDialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.84f).toInt(), -2)
     }
 
     private fun showSessionMenu(fromLeftEdge: Boolean = true) {
