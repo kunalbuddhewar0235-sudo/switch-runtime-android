@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cstdint>
+#include <type_traits>
+#include <cstddef>
 
 namespace switchruntime {
 
@@ -16,9 +18,9 @@ enum class GuestThreadState : std::uint8_t {
     Exited
 };
 
-// Architecture-neutral ownership shell for an AArch64 guest thread.
-// guest_tp is a guest virtual address only; it is never a host TLS pointer.
-struct GuestAarch64Context {
+// Versioned AArch64 guest register image. Its offsets are an ABI contract for
+// future assembly/JIT backends; this struct alone does not switch contexts.
+struct alignas(16) GuestAarch64Context {
     std::array<std::uint64_t, 31> x{};
     std::array<std::array<std::uint64_t, 2>, 32> v{};
     std::uint32_t fpcr = 0;
@@ -31,6 +33,19 @@ struct GuestAarch64Context {
     std::uint64_t stack_size = 0;
     GuestThreadState state = GuestThreadState::Created;
 };
+
+inline constexpr std::uint32_t kGuestAarch64ContextAbiVersion = 1;
+
+static_assert(std::is_standard_layout_v<GuestAarch64Context>);
+static_assert(std::is_trivially_copyable_v<GuestAarch64Context>);
+static_assert(alignof(GuestAarch64Context) == 16);
+static_assert(sizeof(GuestAarch64Context) == 832);
+static_assert(offsetof(GuestAarch64Context, x) == 0);
+static_assert(offsetof(GuestAarch64Context, v) == 248);
+static_assert(offsetof(GuestAarch64Context, fpcr) == 760);
+static_assert(offsetof(GuestAarch64Context, sp) == 768);
+static_assert(offsetof(GuestAarch64Context, pc) == 776);
+static_assert(offsetof(GuestAarch64Context, guest_tp) == 792);
 
 class GuestThread final {
 public:
