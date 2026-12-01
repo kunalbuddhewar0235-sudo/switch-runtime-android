@@ -18,6 +18,7 @@ run_test() {
 }
 
 run_test cpu-backend-test tests/cpu_backend_test.cpp
+run_test controller-input-test tests/controller_input_test.cpp
 run_test context-abi-test tests/guest_context_abi_test.cpp
 run_test guest-execution-status-test tests/guest_execution_status_test.cpp
 run_test memory-ledger-test tests/memory_ledger_test.cpp app/src/main/cpp/memory_ledger.cpp
