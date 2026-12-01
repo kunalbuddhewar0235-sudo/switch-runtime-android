@@ -36,20 +36,26 @@ Java_dev_switchruntime_MainActivity_nativeSubmitControllerState(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeControllerInputStatus(JNIEnv* env, jobject) {
+    // This JNI method is called by the Android UI thread. Never wait for the
+    // worker here: return the latest completed snapshot and queue telemetry.
     const auto submitted = controller_last_submitted.load(std::memory_order_acquire);
-    controller_input.wait_until_consumed(submitted, std::chrono::milliseconds(8));
     const auto state = controller_input.snapshot();
+    const auto pending = controller_input.pending_events();
+    const auto dropped = controller_input.dropped_events();
     char mask[32]{};
     std::snprintf(mask, sizeof(mask), "%llx",
                   static_cast<unsigned long long>(state.buttons));
     const std::string status =
-        "Native input consumer: active; sequence=" + std::to_string(state.sequence) +
+        "Native input ingress: active; consumed=" + std::to_string(state.sequence) +
+        "; submitted=" + std::to_string(submitted) +
+        "; pending=" + std::to_string(pending) +
+        "; capacity=" + std::to_string(controller_input.capacity()) +
         "; button_mask=0x" + std::string(mask) +
         "; left=(" + std::to_string(state.left_x) + ", " +
         std::to_string(state.left_y) + ")" +
         "; right=(" + std::to_string(state.right_x) + ", " +
         std::to_string(state.right_y) + ")" +
-        "; dropped=" + std::to_string(controller_input.dropped_events()) +
+        "; dropped=" + std::to_string(dropped) +
         ". Horizon input service is not connected."; 
     return env->NewStringUTF(status.c_str());
 }
