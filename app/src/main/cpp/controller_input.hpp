@@ -28,8 +28,8 @@ struct ControllerState final {
 // Horizon services are deliberately not called here.
 class ControllerInputConsumer final {
 public:
-    explicit ControllerInputConsumer(std::size_t capacity = 256)
-        : capacity_(std::max<std::size_t>(capacity, 8)) {
+    explicit ControllerInputConsumer(std::size_t capacity = 256, bool start_paused = false)
+        : capacity_(std::max<std::size_t>(capacity, 8)), paused_(start_paused) {
         worker_ = std::thread([this] { consume(); });
     }
 
@@ -86,6 +86,16 @@ public:
 
     std::size_t capacity() const noexcept { return capacity_; }
 
+    // Primarily useful for deterministic queue-pressure tests and controlled
+    // runtime startup. Production consumers are unpaused by default.
+    void resume_consumer() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            paused_ = false;
+        }
+        condition_.notify_all();
+    }
+
     std::uint64_t submitted_sequence() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return submitted_sequence_;
@@ -110,7 +120,7 @@ private:
             ControllerState next{};
             {
                 std::unique_lock<std::mutex> lock(mutex_);
-                condition_.wait(lock, [&] { return stopping_ || !queue_.empty(); });
+                condition_.wait(lock, [&] { return stopping_ || (!paused_ && !queue_.empty()); });
                 if (stopping_ && queue_.empty()) return;
                 next = queue_.front();
                 queue_.pop_front();
@@ -130,6 +140,7 @@ private:
     std::uint64_t dropped_events_ = 0;
     ControllerState latest_{};
     bool stopping_ = false;
+    bool paused_ = false;
 };
 
 } // namespace switchruntime
