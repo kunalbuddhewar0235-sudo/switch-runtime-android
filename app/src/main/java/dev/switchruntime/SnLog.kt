@@ -15,8 +15,10 @@ object SnLog {
     }
 
     fun error(event: String, error: Throwable? = null) {
-        // Exception messages only; callers must not include secrets or raw file data.
-        Log.e(TAG, format(event, error?.javaClass?.simpleName + ": " + error?.message), error)
+        // Avoid Throwable stack traces/messages: third-party exceptions may
+        // embed document URIs or input fragments. Log only a stable class name.
+        val type = error?.javaClass?.simpleName ?: "Unknown"
+        Log.e(TAG, format(event, type))
     }
 
     private fun format(event: String, detail: String?): String =
