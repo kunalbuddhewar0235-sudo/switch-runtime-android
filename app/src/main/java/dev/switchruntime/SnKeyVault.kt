@@ -37,14 +37,23 @@ class SnKeyVault(context: Context) {
         val temporary = File(root, ".${kind.fileName}.${System.nanoTime()}.tmp")
         try {
             temporary.writeBytes(encrypted)
-            java.nio.file.Files.move(
-                temporary.toPath(),
-                target.toPath(),
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING
-            )
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
         } finally {
             temporary.delete()
+            encrypted.fill(0)
         }
         return Status(true, true, parsed)
     }
@@ -70,16 +79,18 @@ class SnKeyVault(context: Context) {
     }
 
     private fun validate(bytes: ByteArray, kind: Kind): Int {
-        val text = bytes.toString(Charsets.UTF_8)
+        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
         require(!text.contains('\u0000')) { "Unsupported key file encoding" }
         val entries = LinkedHashMap<String, String>()
         text.lineSequence().forEachIndexed { index, raw ->
-            val line = raw.trim()
-            if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) return@forEachIndexed
+            var line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith(";") || line.startsWith("//")) return@forEachIndexed
+            line = line.substringBefore(" #").substringBefore(" ;").trim()
             val split = line.indexOf('=')
             require(split > 0) { "Invalid key entry on line ${index + 1}" }
             val name = line.substring(0, split).trim()
-            val value = line.substring(split + 1).trim().removePrefix("0x")
+            val rawValue = line.substring(split + 1).trim()
+            val value = if (rawValue.startsWith("0x", true)) rawValue.substring(2) else rawValue
             require(name.matches(Regex("[A-Za-z0-9_./-]{2,128}"))) { "Invalid key name on line ${index + 1}" }
             require(value.length in 32..512 && value.length % 2 == 0 && value.matches(Regex("[0-9a-fA-F]+"))) {
                 "Invalid hexadecimal key value on line ${index + 1}"
