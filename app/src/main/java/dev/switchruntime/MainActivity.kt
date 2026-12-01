@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private val destroyed = AtomicBoolean(false)
     private var currentPage = PAGE_LIBRARY
     private var selectedGameUri: String? = null
+    private var sessionGameUri: String? = null
     private var pendingContentKind: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,6 +100,7 @@ class MainActivity : Activity() {
             PAGE_RUNTIMES -> renderRuntimes()
             PAGE_DEVICE -> renderDevice()
             PAGE_KEYS -> renderKeyManager()
+            PAGE_SESSION -> renderGameSession()
         }
     }
 
@@ -163,9 +165,45 @@ class MainActivity : Activity() {
         page.addView(settings)
         renderContentGroup(uriString, CONTENT_UPDATE, "GAME UPDATE")
         renderContentGroup(uriString, CONTENT_DLC, "DLC")
-        page.addView(actionButton("PLAY  ·  NOT READY", enabled = false) {})
+        page.addView(actionButton(if (available) "▶  PLAY GAME" else "PLAY · SOURCE UNAVAILABLE", enabled = available) { sessionGameUri = uriString; showPage(PAGE_SESSION) })
         page.addView(actionButton("REMOVE FROM LIBRARY") { confirmRemove(uriString) })
         page.addView(label("Removing a game only removes its SN library entry and saved profile. The source file is never deleted.", 11, MUTED))
+    }
+
+
+    private fun renderGameSession() {
+        val uri = sessionGameUri
+        val game = uri?.let { target ->
+            val games = loadGames()
+            (0 until games.length()).mapNotNull { games.optJSONObject(it) }
+                .firstOrNull { it.optString("uri") == target }
+        }
+        if (uri == null || game == null) {
+            sessionGameUri = null
+            selectedGameUri = null
+            showPage(PAGE_LIBRARY)
+            return
+        }
+        page.addView(actionButton("←  GAME DETAILS") { selectedGameUri = uri; showPage(PAGE_LIBRARY) })
+        page.addView(label(game.optString("name", "Game"), 22, WHITE, true))
+        page.addView(label("GAME SESSION · CONTROLLER PREVIEW", 10, ACCENT, true))
+        val controllerCard = card()
+        controllerCard.addView(label("TOUCH CONTROLLER", 11, ACCENT, true))
+        controllerCard.addView(label("Eden-inspired layout · multi-touch buttons and analog area", 12, MUTED))
+        val controllerStatus = label("No buttons pressed", 11, WHITE)
+        val controller = SnControllerView(this).apply {
+            onInputChanged = { value -> controllerStatus.text = "Touch state: " + value }
+        }
+        controllerCard.addView(controller, LinearLayout.LayoutParams(-1, dp(390)))
+        controllerCard.addView(controllerStatus)
+        page.addView(controllerCard)
+        val gate = card()
+        gate.addView(label("RUNTIME EXECUTION BLOCKED", 12, WARNING, true))
+        gate.addView(label("The controller surface is interactive, but it is not yet connected to guest input. SN cannot execute this Switch title yet: the guest CPU trap/context boundary, Horizon service layer, title-content handling, NVN/Maxwell translation and Vulkan presentation are incomplete.", 12, MUTED))
+        gate.addView(actionButton("CONTROLLER INPUT TEST") {
+            Toast.makeText(this, "Touch controller detected. Runtime input bridge is not connected yet.", Toast.LENGTH_LONG).show()
+        })
+        page.addView(gate)
     }
 
     private fun renderContentGroup(gameUri: String, kind: String, heading: String) {
@@ -567,6 +605,7 @@ class MainActivity : Activity() {
         private const val PAGE_RUNTIMES = "runtimes"
         private const val PAGE_DEVICE = "device"
         private const val PAGE_KEYS = "keys"
+        private const val PAGE_SESSION = "session"
         private const val CONTENT_UPDATE = "update"
         private const val CONTENT_DLC = "dlc"
         private const val CONTENT_PREFIX = "content:"
