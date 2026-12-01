@@ -67,30 +67,38 @@ class MainActivity : Activity() {
     private fun renderShell() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(22), dp(22), dp(14))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(16), dp(22), dp(12))
         }
-        header.addView(label("SN", 30, WHITE, true))
-        header.addView(label("SWITCH NATIVE  /  ANDROID", 10, MUTED, true))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(label("SN", 30, WHITE, true))
+        brand.addView(label("SWITCH NATIVE", 10, MUTED, true))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(label("●  ANDROID", 10, ACCENT, true))
         root.addView(header)
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; setPadding(dp(16), 0, dp(16), dp(16)) }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(dp(16), 0, dp(16), dp(18))
+        }
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(page)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), dp(8), dp(12))
-            setBackgroundColor(PANEL)
+            setPadding(dp(8), dp(8), dp(8), dp(10))
+            setBackgroundColor(Color.rgb(16, 20, 27))
+            elevation = dp(10).toFloat()
         }
-        navLibrary = navItem("LIBRARY")
+        navLibrary = navItem("GAMES")
         navRuntimes = navItem("RUNTIMES")
-        navDevice = navItem("DEVICE")
+        navDevice = navItem("SYSTEM")
         navKeys = navItem("KEYS")
-        nav.addView(navLibrary, LinearLayout.LayoutParams(0, dp(48), 1f))
-        nav.addView(navRuntimes, LinearLayout.LayoutParams(0, dp(48), 1f))
-        nav.addView(navDevice, LinearLayout.LayoutParams(0, dp(48), 1f))
-        nav.addView(navKeys, LinearLayout.LayoutParams(0, dp(48), 1f))
+        listOf(navLibrary, navRuntimes, navDevice, navKeys).forEach {
+            nav.addView(it, LinearLayout.LayoutParams(0, dp(52), 1f))
+        }
         navLibrary.setOnClickListener { selectedGameUri = null; showPage(PAGE_LIBRARY) }
         navRuntimes.setOnClickListener { selectedGameUri = null; showPage(PAGE_RUNTIMES) }
         navDevice.setOnClickListener { selectedGameUri = null; showPage(PAGE_DEVICE) }
@@ -120,35 +128,116 @@ class MainActivity : Activity() {
     }
 
     private fun renderLibrary() {
-        page.addView(label("Your games", 25, WHITE, true))
-        page.addView(label("Your local collection · profiles are saved per game", 13, MUTED))
-        page.addView(space(16))
+        page.addView(label("HOME  /  GAME LIBRARY", 11, ACCENT, true))
+        page.addView(label("Your games", 28, WHITE, true))
+        page.addView(label("Your collection, ready when the runtime is.", 13, MUTED))
+        page.addView(space(14))
+        val hero = card().apply {
+            setPadding(dp(20), dp(20), dp(20), dp(18))
+            background = roundedPanel(Color.rgb(28, 37, 50), dp(18))
+        }
+        hero.addView(label("SN  ·  CONSOLE MODE", 10, ACCENT, true))
+        hero.addView(space(6))
+        hero.addView(label("One place for your Switch library.", 21, WHITE, true))
+        hero.addView(label("Import your own game files, manage runtime packages and check device readiness.", 12, MUTED))
+        hero.addView(actionButton("＋  ADD GAME FILE") { chooseGameFile() })
+        page.addView(hero)
+
         val games = loadGames()
-        if (games.length() == 0) {
-            val empty = card()
-            empty.addView(label("No games added", 19, WHITE, true))
-            empty.addView(label("Add a legally obtained Switch game file. SN registers the file reference; it does not decrypt or execute it.", 13, MUTED))
-            empty.addView(actionButton("＋  ADD GAME FILE") { chooseGameFile() })
+        val count = games.length()
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(8))
+        }
+        heading.addView(label("ALL GAMES", 11, WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(label("$count IN LIBRARY", 10, MUTED, true))
+        page.addView(heading)
+
+        if (count == 0) {
+            val empty = card().apply { background = roundedPanel(PANEL, dp(16)) }
+            empty.addView(label("Your library is empty", 17, WHITE, true))
+            empty.addView(label("Added NSP, XCI, NSZ, XCZ or NRO file references will appear here as selectable game tiles.", 12, MUTED))
             page.addView(empty)
         } else {
-            for (i in 0 until games.length()) {
+            val strip = android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                setPadding(0, dp(2), 0, dp(12))
+            }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val palette = listOf(Color.rgb(48, 67, 91), Color.rgb(75, 49, 73), Color.rgb(43, 78, 76), Color.rgb(83, 65, 42))
+            for (i in 0 until count) {
                 val item = games.optJSONObject(i) ?: continue
                 val uri = item.optString("uri")
+                val name = item.optString("name", "Unknown game")
+                val format = item.optString("format", "GAME FILE").uppercase()
                 val available = canRead(Uri.parse(uri))
-                val entry = card()
-                entry.addView(label(item.optString("name", "Unknown game"), 17, WHITE, true))
-                entry.addView(label(item.optString("format", "Game file").uppercase(), 10, ACCENT, true))
-                entry.addView(label(if (available) "File reference available" else "FILE UNAVAILABLE · Re-select the source file", 12, if (available) MUTED else WARNING))
-                entry.addView(actionButton("GAME DETAILS  →") { selectedGameUri = uri; showPage(PAGE_LIBRARY) })
-                page.addView(entry)
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(14), dp(14), dp(12))
+                    background = roundedPanel(palette[i % palette.size], dp(14))
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener { selectedGameUri = uri; showPage(PAGE_LIBRARY) }
+                }
+                val cover = TextView(this).apply {
+                    text = "SN"
+                    textSize = 30f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    background = roundedPanel(Color.argb(70, 0, 0, 0), dp(10))
+                }
+                tile.addView(cover, LinearLayout.LayoutParams(-1, dp(92)))
+                tile.addView(space(10))
+                tile.addView(label(name, 14, WHITE, true))
+                tile.addView(label(format, 9, Color.rgb(180, 218, 255), true))
+                tile.addView(label(if (available) "SOURCE READY" else "SOURCE MISSING", 9, if (available) Color.rgb(150, 220, 175) else WARNING, true))
+                tile.layoutParams = LinearLayout.LayoutParams(dp(164), dp(202)).apply { rightMargin = dp(10) }
+                row.addView(tile)
             }
+            strip.addView(row)
+            page.addView(strip)
             page.addView(actionButton("＋  ADD ANOTHER GAME") { chooseGameFile() })
         }
-        val note = card()
-        note.addView(label("Execution status", 15, WHITE, true))
-        note.addView(label("Play remains disabled. CPU context switching, Horizon services, NVN/Maxwell translation and Vulkan presentation are not yet complete.", 12, MUTED))
-        page.addView(note)
+
+        page.addView(space(4))
+        page.addView(label("SYSTEM SHORTCUTS", 11, WHITE, true))
+        val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        shortcuts.addView(shortcutTile("RUNTIMES", "Manage packages") {
+            selectedGameUri = null; showPage(PAGE_RUNTIMES)
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        shortcuts.addView(shortcutTile("SYSTEM", "Device checks") {
+            selectedGameUri = null; showPage(PAGE_DEVICE)
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+        page.addView(shortcuts)
+
+        val status = card().apply { background = roundedPanel(Color.rgb(25, 31, 40), dp(14)) }
+        status.addView(label("RUNTIME READINESS", 10, ACCENT, true))
+        status.addView(label("Library and controller preview are available. Game execution remains locked until the CPU, Horizon and graphics backends pass their acceptance tests.", 12, MUTED))
+        page.addView(status)
     }
+
+    private fun shortcutTile(title: String, subtitle: String, action: () -> Unit): LinearLayout {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(10), dp(12))
+            background = roundedPanel(PANEL, dp(12))
+            isFocusable = true
+            isClickable = true
+            setOnClickListener { action() }
+        }
+        tile.addView(label(title, 11, WHITE, true))
+        tile.addView(label(subtitle, 10, MUTED))
+        return tile
+    }
+
+    private fun roundedPanel(color: Int, radius: Int): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+        }
 
     private fun renderGameDetails(uriString: String) {
         val games = loadGames()
@@ -775,8 +864,10 @@ class MainActivity : Activity() {
     }
 
     private fun navItem(text: String) = TextView(this).apply {
-        this.text = text; textSize = 11f; gravity = Gravity.CENTER
+        this.text = text; textSize = 10f; gravity = Gravity.CENTER
         setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(MUTED)
+        isFocusable = true
+        contentDescription = text
     }
 
     private fun label(text: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
