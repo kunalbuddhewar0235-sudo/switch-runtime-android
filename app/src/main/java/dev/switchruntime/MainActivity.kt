@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private val destroyed = AtomicBoolean(false)
     private var currentPage = PAGE_LIBRARY
     private var selectedGameUri: String? = null
+    private var pendingContentKind: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -160,9 +161,84 @@ class MainActivity : Activity() {
         settings.addView(label("These values are saved preferences only; they do not change runtime behavior yet.", 11, MUTED))
         settings.addView(actionButton("EDIT GAME PROFILE") { editProfile(uriString) })
         page.addView(settings)
+        renderContentGroup(uriString, CONTENT_UPDATE, "GAME UPDATE")
+        renderContentGroup(uriString, CONTENT_DLC, "DLC")
         page.addView(actionButton("PLAY  ·  NOT READY", enabled = false) {})
         page.addView(actionButton("REMOVE FROM LIBRARY") { confirmRemove(uriString) })
         page.addView(label("Removing a game only removes its SN library entry and saved profile. The source file is never deleted.", 11, MUTED))
+    }
+
+    private fun renderContentGroup(gameUri: String, kind: String, heading: String) {
+        val records = loadContentFiles(gameUri, kind)
+        val group = card()
+        group.addView(label(heading, 10, ACCENT, true))
+        if (records.length() == 0) {
+            group.addView(label("No " + heading.lowercase() + " files linked", 13, MUTED))
+        } else {
+            for (i in 0 until records.length()) {
+                val record = records.optJSONObject(i) ?: continue
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(label(record.optString("name", "Content file"), 13, WHITE, true))
+                info.addView(label(if (canRead(Uri.parse(record.optString("uri")))) "Source available" else "Source unavailable · reselect file", 11, MUTED))
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                val remove = Button(this).apply {
+                    text = "REMOVE"; isAllCaps = false
+                    setOnClickListener { removeContentFile(gameUri, kind, record.optString("uri")) }
+                }
+                row.addView(remove)
+                group.addView(row)
+            }
+        }
+        group.addView(actionButton("＋  ADD " + heading) { chooseContentFile(gameUri, kind) })
+        page.addView(group)
+    }
+
+    private fun loadContentFiles(gameUri: String, kind: String): JSONArray = runCatching {
+        JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString(CONTENT_PREFIX + kind + ":" + gameUri, "[]"))
+    }.getOrElse { JSONArray() }
+
+    private fun chooseContentFile(gameUri: String, kind: String) {
+        pendingContentKind = kind
+        selectedGameUri = gameUri
+        val request = if (kind == CONTENT_UPDATE) REQUEST_UPDATE_FILE else REQUEST_DLC_FILE
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }, request)
+    }
+
+    private fun registerContentFile(uri: Uri, kind: String) {
+        val gameUri = selectedGameUri ?: return
+        val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: "Switch content"
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (extension !in setOf("nsp", "xci", "nsz", "xcz")) {
+            Toast.makeText(this, "Select an NSP, XCI, NSZ or XCZ content file.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        val records = loadContentFiles(gameUri, kind)
+        val duplicate = (0 until records.length()).any { records.optJSONObject(it)?.optString("uri") == uri.toString() }
+        if (!duplicate) {
+            records.put(JSONObject().put("name", name).put("uri", uri.toString()))
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(CONTENT_PREFIX + kind + ":" + gameUri, records.toString()).apply()
+        }
+        Toast.makeText(this, if (duplicate) "Content already linked" else "Linked " + name, Toast.LENGTH_SHORT).show()
+        pendingContentKind = null
+        showPage(PAGE_LIBRARY)
+    }
+
+    private fun removeContentFile(gameUri: String, kind: String, contentUri: String) {
+        val old = loadContentFiles(gameUri, kind)
+        val updated = JSONArray()
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optString("uri") != contentUri) updated.put(item)
+        }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(CONTENT_PREFIX + kind + ":" + gameUri, updated.toString()).apply()
+        showPage(PAGE_LIBRARY)
     }
 
     private fun editProfile(uri: String) {
@@ -372,6 +448,8 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_GAME_FILE) registerGame(uri)
         if (requestCode == REQUEST_PROD_KEYS) importKeyFile(uri, SnKeyVault.Kind.PROD)
         if (requestCode == REQUEST_TITLE_KEYS) importKeyFile(uri, SnKeyVault.Kind.TITLE)
+        if (requestCode == REQUEST_UPDATE_FILE) registerContentFile(uri, CONTENT_UPDATE)
+        if (requestCode == REQUEST_DLC_FILE) registerContentFile(uri, CONTENT_DLC)
     }
 
     private fun importRuntime(uri: Uri) {
@@ -485,10 +563,15 @@ class MainActivity : Activity() {
         private const val PAGE_RUNTIMES = "runtimes"
         private const val PAGE_DEVICE = "device"
         private const val PAGE_KEYS = "keys"
+        private const val CONTENT_UPDATE = "update"
+        private const val CONTENT_DLC = "dlc"
+        private const val CONTENT_PREFIX = "content:"
         private const val REQUEST_RUNTIME_PACKAGE = 4101
         private const val REQUEST_GAME_FILE = 4102
         private const val REQUEST_PROD_KEYS = 4103
         private const val REQUEST_TITLE_KEYS = 4104
+        private const val REQUEST_UPDATE_FILE = 4105
+        private const val REQUEST_DLC_FILE = 4106
         private const val MAX_KEY_FILE_BYTES = 2 * 1024 * 1024
         private const val MAX_ARCHIVE_BYTES = 512L * 1024 * 1024
         private const val PREFS = "sn_library"
