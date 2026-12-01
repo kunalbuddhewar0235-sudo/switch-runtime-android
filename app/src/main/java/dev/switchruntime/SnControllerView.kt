@@ -118,50 +118,82 @@ class SnControllerView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(e:MotionEvent):Boolean {
-        if(e.actionMasked==MotionEvent.ACTION_CANCEL) {
-            active.clear(); lx=0f;ly=0f;rx=0f;ry=0f;leftPressed=false;rightPressed=false
-            dispatch(); invalidate(); return true
+        if (e.actionMasked == MotionEvent.ACTION_CANCEL ||
+            e.actionMasked == MotionEvent.ACTION_UP) {
+            active.clear()
+            lx=0f; ly=0f; rx=0f; ry=0f
+            leftPressed=false; rightPressed=false
+            dispatch(); invalidate()
+            return true
         }
         val next=linkedSetOf<String>()
-        var nlx=0f;var nly=0f;var nrx=0f;var nry=0f
-        var lp=false;var rp=false
-        val w=width.toFloat().coerceAtLeast(1f); val h=height.toFloat().coerceAtLeast(1f)
+        var nlx=0f; var nly=0f; var nrx=0f; var nry=0f
+        var lp=false; var rp=false
+        val w=width.toFloat().coerceAtLeast(1f)
+        val h=height.toFloat().coerceAtLeast(1f)
         for(i in 0 until e.pointerCount) {
-            val x=e.getX(i)/w; val y=e.getY(i)/h
+            // ACTION_POINTER_UP still contains the pointer being lifted; exclude it.
+            if (e.actionMasked == MotionEvent.ACTION_POINTER_UP && i == e.actionIndex) continue
+            val x=e.getX(i)/w
+            val y=e.getY(i)/h
             when {
-                y<.28f && x<.34f -> { if(x<.19f) next.add("L") else next.add("ZL") }
-                y<.28f && x>.66f -> { if(x>.84f) next.add("R") else next.add("ZR") }
-                y<.24f && x in .37f.. .63f -> next.add(if(x<.5f) "MINUS" else "PLUS")
-                x<.37f && y in .30f.. .65f -> {
-                    val dx=x-.19f; val dy=y-.48f
+                y < .28f && x < .34f -> {
+                    next.add(if (y < .15f) "L" else "ZL")
+                }
+                y < .28f && x > .66f -> {
+                    next.add(if (y < .15f) "R" else "ZR")
+                }
+                y < .24f && x in .37f.. .63f -> next.add(if(x<.5f) "MINUS" else "PLUS")
+                x < .37f && y in .30f.. .65f -> {
+                    val dx=x-.19f
+                    val dy=y-.48f
                     if(kotlin.math.abs(dx)>kotlin.math.abs(dy)) next.add(if(dx<0) "LEFT" else "RIGHT")
                     else next.add(if(dy<0) "UP" else "DOWN")
                 }
-                x<.38f && y>.64f -> {
+                x < .38f && y > .64f -> {
                     lp=true
-                    val dx=(x-.20f)/.105f; val dy=(y-.78f)/.105f
+                    val dx=(x-.20f)/.105f
+                    val dy=(y-.78f)/.105f
                     val mag=hypot(dx,dy).coerceAtLeast(1f)
-                    nlx=(dx/mag).coerceIn(-1f,1f); nly=(dy/mag).coerceIn(-1f,1f)
+                    nlx=(dx/mag).coerceIn(-1f,1f)
+                    nly=(dy/mag).coerceIn(-1f,1f)
                 }
-                x>.68f && y in .27f.. .73f -> {
-                    val dx=x-.82f; val dy=y-.52f
-                    if(hypot(dx,dy)<.105f) next.add("X")
-                    else if(hypot(x-.90f,y-.52f)<.105f) next.add("A")
-                    else if(hypot(x-.82f,y-.66f)<.105f) next.add("B")
-                    else if(hypot(x-.74f,y-.52f)<.105f) next.add("Y")
-                    else next.add(if(dx>0) "A" else "Y")
+                x > .68f && y in .27f.. .73f -> {
+                    // Match the nearest face-button center; avoid the old overlapping
+                    // center test that incorrectly mapped A and Y to X.
+                    val face = listOf(
+                        Triple("X", .82f, .38f),
+                        Triple("A", .90f, .52f),
+                        Triple("B", .82f, .66f),
+                        Triple("Y", .74f, .52f)
+                    )
+                    val nearest = face.minByOrNull { (_, cx, cy) ->
+                        val dx=x-cx
+                        val dy=y-cy
+                        dx*dx+dy*dy
+                    }
+                    if (nearest != null) {
+                        val dx=x-nearest.second
+                        val dy=y-nearest.third
+                        if (dx*dx+dy*dy <= .095f*.095f) next.add(nearest.first)
+                    }
                 }
-                x>.62f && y>.70f -> {
+                x > .62f && y > .70f -> {
                     rp=true
-                    val dx=(x-.80f)/.085f; val dy=(y-.82f)/.085f
+                    val dx=(x-.80f)/.085f
+                    val dy=(y-.82f)/.085f
                     val mag=hypot(dx,dy).coerceAtLeast(1f)
-                    nrx=(dx/mag).coerceIn(-1f,1f); nry=(dy/mag).coerceIn(-1f,1f)
+                    nrx=(dx/mag).coerceIn(-1f,1f)
+                    nry=(dy/mag).coerceIn(-1f,1f)
                 }
             }
         }
-        active.clear();active.addAll(next)
-        lx=nlx;ly=nly;rx=nrx;ry=nry;leftPressed=lp;rightPressed=rp
-        dispatch();invalidate()
+        active.clear()
+        active.addAll(next)
+        lx=nlx; ly=nly; rx=nrx; ry=nry
+        leftPressed=lp; rightPressed=rp
+        dispatch()
+        invalidate()
         return true
     }
 
