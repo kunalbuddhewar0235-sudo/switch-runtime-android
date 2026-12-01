@@ -79,6 +79,18 @@ public:
         return dropped_events_;
     }
 
+    std::size_t pending_events() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return queue_.size();
+    }
+
+    std::size_t capacity() const noexcept { return capacity_; }
+
+    std::uint64_t submitted_sequence() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return submitted_sequence_;
+    }
+
     bool wait_until_consumed(std::uint64_t sequence,
                              std::chrono::milliseconds timeout) {
         std::unique_lock<std::mutex> lock(mutex_);
