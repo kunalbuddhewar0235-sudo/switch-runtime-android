@@ -191,6 +191,7 @@ class MainActivity : Activity() {
             }
         }
         group.addView(actionButton("＋  ADD " + heading) { chooseContentFile(gameUri, kind) })
+        group.addView(label("Linked file references only. SN does not yet inspect, install, merge or apply this content.", 10, MUTED))
         page.addView(group)
     }
 
@@ -287,7 +288,10 @@ class MainActivity : Activity() {
                     if (obj.optString("uri") != uri) updated.put(obj)
                 }
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_GAMES, updated.toString())
-                    .remove(PROFILE_PREFIX + uri).apply()
+                    .remove(PROFILE_PREFIX + uri)
+                    .remove(CONTENT_PREFIX + CONTENT_UPDATE + ":" + uri)
+                    .remove(CONTENT_PREFIX + CONTENT_DLC + ":" + uri)
+                    .apply()
                 selectedGameUri = null
                 showPage(PAGE_LIBRARY)
             }.show()
