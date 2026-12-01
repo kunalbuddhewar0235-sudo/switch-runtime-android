@@ -27,8 +27,8 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 20)
             })
         }
-        addLine("Switch Translation Runtime", 26f)
-        addLine("Native-first execution; targeted translation at incompatible boundaries")
+        addLine("SN", 30f)
+        addLine("Switch Native • Android ARM64 compatibility runtime")
         addLine("Build: 0.2.0-dev")
         addLine("Native core: " + nativeRuntimeVersion())
         addLine(nativeHostAbi())
@@ -37,7 +37,7 @@ class MainActivity : Activity() {
         addLine(nativeGuestExecutionStatus())
         addLine("On-device memory capability test:")
         addLine(nativeMemoryPlatformDiagnostics())
-        addLine("Status: host ABI, Vulkan capability discovery, ELF64/AArch64 validation, guest segment mapping, relative relocations, and TLS template preparation implemented. Per-thread TLS setup, guest execution, and NVN/Maxwell translation remain in development.")
+        addLine("Development status: host ABI, Vulkan capability discovery, ELF64/AArch64 validation, guest segment mapping, relative relocations, and TLS preparation are implemented. General Switch execution and NVN/Maxwell graphics translation are not yet enabled.")
         setContentView(ScrollView(this).apply { addView(content) })
     }
 
