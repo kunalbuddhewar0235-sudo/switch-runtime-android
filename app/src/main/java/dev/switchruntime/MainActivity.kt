@@ -434,7 +434,8 @@ class MainActivity : Activity() {
     }
 
     private fun importKeyFile(uri: Uri, kind: SnKeyVault.Kind) {
-        Toast.makeText(this, "Validating and encrypting " + kind.label + "…", Toast.LENGTH_SHORT).show()
+        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        Toast.makeText(this, "Reading, validating and encrypting " + kind.label + "…", Toast.LENGTH_SHORT).show()
         io.execute {
             var bytes: ByteArray? = null
             try {
