@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var navDevice: TextView
     private lateinit var navKeys: TextView
     private val io = Executors.newSingleThreadExecutor()
+    private val inputBridge = SnInputBridge()
     private val destroyed = AtomicBoolean(false)
     private var currentPage = PAGE_LIBRARY
     private var selectedGameUri: String? = null
@@ -190,11 +191,19 @@ class MainActivity : Activity() {
         val controllerCard = card()
         controllerCard.addView(label("TOUCH CONTROLLER", 11, ACCENT, true))
         controllerCard.addView(label("Eden-inspired layout · multi-touch buttons and analog area", 12, MUTED))
-        val controllerStatus = label("No buttons pressed", 11, WHITE)
+        val controllerStatus = label("Input bridge ready · no buttons pressed", 11, WHITE)
         val controller = SnControllerView(this).apply {
-            onInputChanged = { value -> controllerStatus.text = "Touch state: " + value }
+            onStateChanged = { state ->
+                val published = inputBridge.publish(
+                    state.buttons, state.leftX, state.leftY, state.rightX, state.rightY
+                )
+                controllerStatus.text = "SN input #${published.sequence}  ·  " +
+                    (published.buttons.joinToString(", ").ifEmpty { "No buttons pressed" }) +
+                    "  ·  L(${"%.2f".format(published.leftX)}, ${"%.2f".format(published.leftY)})" +
+                    "  R(${"%.2f".format(published.rightX)}, ${"%.2f".format(published.rightY)})"
+            }
         }
-        controllerCard.addView(controller, LinearLayout.LayoutParams(-1, dp(390)))
+        controllerCard.addView(controller, LinearLayout.LayoutParams(-1, dp(340)))
         controllerCard.addView(controllerStatus)
         page.addView(controllerCard)
         val gate = card()
