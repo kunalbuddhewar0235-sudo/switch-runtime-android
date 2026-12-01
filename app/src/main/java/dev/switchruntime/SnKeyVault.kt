@@ -35,22 +35,22 @@ class SnKeyVault(context: Context) {
         val encrypted = encrypt(bytes)
         val target = File(root, kind.fileName)
         val temporary = File(root, ".${kind.fileName}.${System.nanoTime()}.tmp")
+        val backup = File(root, ".${kind.fileName}.bak")
         try {
-            temporary.writeBytes(encrypted)
-            try {
-                java.nio.file.Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                )
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                java.nio.file.Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                )
+            java.io.FileOutputStream(temporary).use { stream ->
+                stream.write(encrypted)
+                stream.fd.sync()
             }
+            // File.renameTo is available on older Android releases where java.nio.file.Files.move is not.
+            if (target.exists()) {
+                if (backup.exists()) backup.delete()
+                require(target.renameTo(backup)) { "Could not stage previous encrypted key file" }
+            }
+            if (!temporary.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                error("Could not save encrypted key file. Check app storage space.")
+            }
+            backup.delete()
         } finally {
             temporary.delete()
             encrypted.fill(0)
@@ -79,28 +79,41 @@ class SnKeyVault(context: Context) {
     }
 
     private fun validate(bytes: ByteArray, kind: Kind): Int {
-        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+        require(bytes.isNotEmpty()) { "Selected file is empty" }
+        val text = decodeText(bytes)
         require(!text.contains('\u0000')) { "Unsupported key file encoding" }
         val entries = LinkedHashMap<String, String>()
         text.lineSequence().forEachIndexed { index, raw ->
-            var line = raw.trim()
+            var line = raw.trim().removePrefix("\uFEFF").trim()
             if (line.isEmpty() || line.startsWith("#") || line.startsWith(";") || line.startsWith("//")) return@forEachIndexed
-            line = line.substringBefore(" #").substringBefore(" ;").trim()
+            line = line.substringBefore(" #").substringBefore(" ;").substringBefore(" //").trim()
             val split = line.indexOf('=')
-            require(split > 0) { "Invalid key entry on line ${index + 1}" }
+            require(split > 0) { "Line ${index + 1}: expected name=hex format" }
             val name = line.substring(0, split).trim()
             val rawValue = line.substring(split + 1).trim()
             val value = if (rawValue.startsWith("0x", true)) rawValue.substring(2) else rawValue
-            require(name.matches(Regex("[A-Za-z0-9_./-]{2,128}"))) { "Invalid key name on line ${index + 1}" }
+            require(name.matches(Regex("[A-Za-z0-9_./-]{2,128}"))) { "Line ${index + 1}: invalid key name" }
             require(value.length in 32..512 && value.length % 2 == 0 && value.matches(Regex("[0-9a-fA-F]+"))) {
-                "Invalid hexadecimal key value on line ${index + 1}"
+                "Line ${index + 1}: value must be an even-length hexadecimal string (16–256 bytes)"
             }
-            require(entries.put(name.lowercase(), value) == null) { "Duplicate key name on line ${index + 1}" }
+            require(entries.put(name.lowercase(), value) == null) { "Line ${index + 1}: duplicate key name" }
         }
-        require(entries.isNotEmpty()) { "No valid key entries found" }
-        // The selected slot is determined by the user's explicit import action, not filename.
+        require(entries.isNotEmpty()) { "No valid name=hex entries found. Confirm this is a text prod.keys file, not a ZIP or firmware file." }
         require(kind == Kind.PROD || kind == Kind.TITLE)
         return entries.size
+    }
+
+    private fun decodeText(bytes: ByteArray): String {
+        // Accept common text encodings used by file managers/editors.
+        return when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+                String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
+                String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+            else -> bytes.toString(Charsets.UTF_8)
+        }
     }
 
     private fun encrypt(plain: ByteArray): ByteArray {
