@@ -199,6 +199,9 @@ class MainActivity : Activity() {
             showPage(PAGE_LIBRARY)
             return
         }
+        val savedSession = profileFor(uri)
+        sessionAutoRotate = savedSession.optBoolean("sessionAutoRotate", sessionAutoRotate)
+        sessionTouchControls = savedSession.optBoolean("sessionTouchControls", sessionTouchControls)
         page.addView(label(game.optString("name", "Game"), 18, WHITE, true))
         page.addView(label("IMMERSIVE LANDSCAPE · SWIPE IN FROM EITHER EDGE FOR SESSION MENU", 10, ACCENT, true))
         page.addView(actionButton("SESSION MENU  ·  SWIPE FROM LEFT OR RIGHT EDGE") { showSessionMenu() })
@@ -216,7 +219,7 @@ class MainActivity : Activity() {
             isEnabled = sessionTouchControls && !sessionPaused
             alpha = if (sessionPaused) 0.35f else 1.0f
             onStateChanged = { state ->
-                if (sessionPaused || !sessionTouchControls) return@SnControllerView
+                if (!sessionPaused && sessionTouchControls) {
                 val buttons = state.buttons
                 val bitIndex = mapOf(
                     "A" to 0, "B" to 1, "X" to 2, "Y" to 3,
@@ -230,6 +233,7 @@ class MainActivity : Activity() {
                 }
                 nativeSubmitControllerState(mask, state.leftX, state.leftY, state.rightX, state.rightY)
                 controllerStatus.text = safeDiagnostic { nativeControllerInputStatus() }
+                }
             }
         }
         controllerCard.addView(controller, LinearLayout.LayoutParams(-1, dp(340)))
