@@ -86,7 +86,17 @@ class MainActivity : Activity() {
         try {
             val temporary = File(cacheDir, "runtime-import-${System.currentTimeMillis()}.zip")
             contentResolver.openInputStream(uri)?.use { input ->
-                temporary.outputStream().buffered().use { output -> input.copyTo(output) }
+                temporary.outputStream().buffered().use { output -> run {
+                    val buffer = ByteArray(32 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= 512L * 1024 * 1024) { "Selected archive exceeds 512 MiB" }
+                        output.write(buffer, 0, count)
+                    }
+                } }
             } ?: error("Could not open selected archive")
             val installed = runtimeManager.importZip(temporary)
             temporary.delete()

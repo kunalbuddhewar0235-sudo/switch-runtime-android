@@ -46,7 +46,7 @@ class RuntimePackageManager(context: Context) {
                     val entry = zip.nextEntry ?: break
                     val name = entry.name
                     require(name.isNotBlank() && !name.startsWith("/") &&
-                        !name.contains('\\\\') &&
+                        !name.contains('\\') &&
                         name.split('/').none { it == ".." || it == "." }) {
                         "Unsafe archive path"
                     }

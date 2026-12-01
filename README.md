@@ -26,6 +26,12 @@ The repository contains an Android/Kotlin shell, JNI bridge, C++20 native librar
 
 It is **not yet a game-capable emulator**. General Switch execution, complete Horizon services, tested native/JIT dispatch, NVN decoding, Maxwell shader translation, Vulkan rendering/presentation, and retail-game compatibility remain unfinished.
 
+## App and translation-layer workflow
+
+SN is designed as one Android app with independently versioned runtime bundles. Users install SN, import a translation-layer ZIP in Runtime Manager, add their legally obtained game content, and launch from the SN library. Runtime bundles are validated and stored in app-private storage; importing a bundle does not execute native code.
+
+See [SN product flow](docs/SN_PRODUCT_FLOW.md) and [runtime package format](docs/SN_RUNTIME_PACKAGE.md). The current increment implements secure package import only. Runtime activation, game loading, and Play remain disabled until the CPU context boundary, Horizon services, NVN/Maxwell translation, and Vulkan presentation are implemented and validated.
+
 ## Build
 
 Open in Android Studio or run:

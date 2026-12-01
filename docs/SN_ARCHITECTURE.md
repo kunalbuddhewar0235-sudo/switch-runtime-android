@@ -29,6 +29,12 @@ The user's on-device diagnostic report records:
 
 These are capability probes, not proof of Switch game compatibility or sustained performance.
 
+## App and runtime packaging
+
+The Android app is the product shell and owns the game library, runtime manager, compatibility checks, and launch sessions. Translation layers are separately versioned, manifest-driven ZIP bundles stored in app-private storage. Import validates archive paths, package metadata, ARM64 ABI, file presence, and SHA-256 digests. Imported libraries remain inert: no native code is loaded until an explicit, audited activation path exists. See [runtime package format](SN_RUNTIME_PACKAGE.md).
+
+A game session pins a specific runtime version so updates cannot silently change an existing profile. The active runtime pointer and rollback flow are future work; Play remains disabled until execution and rendering gates pass.
+
 ## CPU execution architecture
 
 ### Primary path: guarded native AArch64 execution
