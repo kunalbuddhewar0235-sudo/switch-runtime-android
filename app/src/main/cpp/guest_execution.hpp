@@ -63,7 +63,8 @@ public:
                 return {GuestEntryStatus::EntryNotExecutable, 0};
             return {GuestEntryStatus::NativeContextBackendUnavailable, instruction};
         }
-        return {map_guest_boundary_status(boundary.status), 0};    }
+        return {map_guest_boundary_status(boundary.status), 0};
+    }
 };
 
 } // namespace switchruntime
