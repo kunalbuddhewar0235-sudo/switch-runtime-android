@@ -4,6 +4,9 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <thread>
+#include <vector>
+#include <atomic>
 
 int main() {
     using namespace switchruntime;
@@ -38,5 +41,38 @@ int main() {
     assert(neutral.buttons == 0);
     assert(neutral.left_x == 0 && neutral.left_y == 0);
     assert(neutral.right_x == 0 && neutral.right_y == 0);
+    // Bounded queue accounting and high-volume producer/consumer stress.
+    ControllerInputConsumer stress(8);
+    constexpr std::uint64_t kEvents = 100000;
+    std::atomic<std::uint64_t> highest{0};
+    std::vector<std::thread> producers;
+    for (int producer = 0; producer < 4; ++producer) {
+        producers.emplace_back([&, producer] {
+            for (std::uint64_t i = 0; i < kEvents / 4; ++i) {
+                const auto seq = stress.submit(
+                    static_cast<std::uint64_t>(producer + 1),
+                    static_cast<float>(i % 3) - 1.0f, 0.0f, 0.0f, 0.0f,
+                    i + 1);
+                auto observed = highest.load(std::memory_order_relaxed);
+                while (observed < seq &&
+                       !highest.compare_exchange_weak(observed, seq,
+                           std::memory_order_relaxed)) {}
+            }
+        });
+    }
+    for (auto& producer : producers) producer.join();
+    const auto final_sequence = highest.load(std::memory_order_relaxed);
+    assert(final_sequence == kEvents);
+    assert(stress.wait_until_consumed(final_sequence, 5s));
+    const auto final_state = stress.snapshot();
+    assert(final_state.sequence == final_sequence);
+    assert(final_state.left_x >= -1.0f && final_state.left_x <= 1.0f);
+    assert(stress.dropped_events() <= kEvents);
+    assert(stress.pending_events() == 0);
+    assert(stress.capacity() == 8);
+
+    // Queue overflow is race-dependent because the worker is intentionally
+    // concurrent; assert accounting invariants rather than assuming a drop.
+    assert(stress.snapshot().sequence <= stress.submitted_sequence());
     return 0;
 }
