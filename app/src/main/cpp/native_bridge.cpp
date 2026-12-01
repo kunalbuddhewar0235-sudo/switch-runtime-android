@@ -18,6 +18,7 @@
 namespace {
 switchruntime::MemoryLedger ledger;
 switchruntime::ControllerInputConsumer controller_input;
+std::atomic<std::uint64_t> controller_last_submitted{0};
 }
 
 
@@ -28,12 +29,15 @@ Java_dev_switchruntime_MainActivity_nativeSubmitControllerState(
     const auto now = std::chrono::steady_clock::now().time_since_epoch();
     const auto timestamp = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
-    controller_input.submit(static_cast<std::uint64_t>(buttons),
+    const auto sequence = controller_input.submit(static_cast<std::uint64_t>(buttons),
                             left_x, left_y, right_x, right_y, timestamp);
+    controller_last_submitted.store(sequence, std::memory_order_release);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeControllerInputStatus(JNIEnv* env, jobject) {
+    const auto submitted = controller_last_submitted.load(std::memory_order_acquire);
+    controller_input.wait_until_consumed(submitted, std::chrono::milliseconds(8));
     const auto state = controller_input.snapshot();
     char mask[32]{};
     std::snprintf(mask, sizeof(mask), "%llx",
