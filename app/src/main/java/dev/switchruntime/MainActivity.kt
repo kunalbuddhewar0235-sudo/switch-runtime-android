@@ -461,11 +461,13 @@ class MainActivity : Activity() {
                     output.toByteArray()
                 } ?: error("Could not open selected file")
                 val status = keyVault.import(kind, bytes)
+                SnLog.info("key_import_succeeded", "slot=${kind.name}; entries=${status.entries}")
                 postUi {
                     Toast.makeText(this, kind.label + " encrypted; " + status.entries + " entries validated", Toast.LENGTH_LONG).show()
                     if (currentPage == PAGE_KEYS) showPage(PAGE_KEYS)
                 }
             } catch (error: Exception) {
+                SnLog.error("key_import_failed", error)
                 postUi { Toast.makeText(this, "Key import failed: " + error.message, Toast.LENGTH_LONG).show() }
             } finally {
                 bytes?.fill(0)
