@@ -58,6 +58,14 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         runtimeManager = RuntimePackageManager(this)
         keyVault = SnKeyVault(this)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        ACCENT = when (prefs.getString(SETTING_ACCENT, "Ocean")) {
+            "Nintendo Red" -> Color.rgb(230, 0, 45)
+            "Violet" -> Color.rgb(177, 128, 255)
+            else -> Color.rgb(83, 190, 255)
+        }
+        sessionAutoRotate = prefs.getBoolean(SETTING_ROTATE_DEFAULT, true)
+        sessionTouchControls = prefs.getBoolean(SETTING_TOUCH_DEFAULT, true)
         window.statusBarColor = BG
         window.navigationBarColor = BG
         renderShell()
@@ -75,7 +83,12 @@ class MainActivity : Activity() {
         brand.addView(label("SN", 30, WHITE, true))
         brand.addView(label("SWITCH NATIVE", 10, MUTED, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(label("●  ANDROID", 10, ACCENT, true))
+        val settingsShortcut = label("⚙  SETTINGS", 10, ACCENT, true).apply {
+            isFocusable = true
+            setPadding(dp(10), dp(10), 0, dp(10))
+            setOnClickListener { selectedGameUri = null; showPage(PAGE_SETTINGS) }
+        }
+        header.addView(settingsShortcut)
         root.addView(header)
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -123,7 +136,170 @@ class MainActivity : Activity() {
             PAGE_RUNTIMES -> renderRuntimes()
             PAGE_DEVICE -> renderDevice()
             PAGE_KEYS -> renderKeyManager()
+            PAGE_SETTINGS -> renderSettings()
             PAGE_SESSION -> renderGameSession()
+        }
+    }
+
+    private fun renderSettings() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        page.addView(label("HOME  /  SETTINGS", 11, ACCENT, true))
+        page.addView(label("Customize SN", 27, WHITE, true))
+        page.addView(label("Arrange sections and tune the launcher experience.", 13, MUTED))
+        page.addView(space(12))
+
+        val sections = listOf(
+            "Appearance" to "Accent colour and tile style",
+            "Library" to "Game sorting and tile density",
+            "Quick Panel" to "Edge gestures and session controls",
+            "Input" to "Touch controls and rotation defaults",
+            "System" to "Runtime, keys and device diagnostics",
+            "About" to "Build status and compatibility"
+        )
+        val stored = prefs.getString(SETTING_ORDER, "") ?: ""
+        val order = stored.split("|").filter { it in sections.map { s -> s.first } }.toMutableList()
+        sections.map { it.first }.forEach { if (it !in order) order.add(it) }
+
+        page.addView(label("SETTINGS LAYOUT  ·  MOVE SECTIONS", 10, ACCENT, true))
+        order.toList().forEachIndexed { index, name ->
+            val description = sections.first { it.first == name }.second
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+                background = roundedPanel(PANEL, dp(12))
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+            }
+            val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            textColumn.addView(label(name, 14, WHITE, true))
+            textColumn.addView(label(description, 10, MUTED))
+            row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+            val up = Button(this).apply {
+                text = "↑"; isAllCaps = false; isEnabled = index > 0
+                setOnClickListener {
+                    val moved = order.removeAt(index); order.add(index - 1, moved)
+                    prefs.edit().putString(SETTING_ORDER, order.joinToString("|")).apply()
+                    showPage(PAGE_SETTINGS)
+                }
+            }
+            val down = Button(this).apply {
+                text = "↓"; isAllCaps = false; isEnabled = index < order.lastIndex
+                setOnClickListener {
+                    val moved = order.removeAt(index); order.add(index + 1, moved)
+                    prefs.edit().putString(SETTING_ORDER, order.joinToString("|")).apply()
+                    showPage(PAGE_SETTINGS)
+                }
+            }
+            row.addView(up)
+            row.addView(down)
+            row.setOnClickListener { openSettingsSection(name) }
+            page.addView(row)
+        }
+        page.addView(label("Tap a section to edit it. Use the arrows to rearrange the settings menu; the order is saved on this device.", 11, MUTED))
+        page.addView(actionButton("RESTORE DEFAULT SETTINGS ORDER") {
+            prefs.edit().remove(SETTING_ORDER).apply()
+            showPage(PAGE_SETTINGS)
+        })
+    }
+
+    private fun openSettingsSection(section: String) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        when (section) {
+            "Appearance" -> {
+                val choices = arrayOf("Ocean", "Nintendo Red", "Violet")
+                val current = prefs.getString(SETTING_ACCENT, "Ocean")
+                val selected = choices.indexOf(current).coerceAtLeast(0)
+                AlertDialog.Builder(this).setTitle("Accent theme")
+                    .setSingleChoiceItems(choices, selected) { dialog, which ->
+                        prefs.edit().putString(SETTING_ACCENT, choices[which]).apply()
+                        ACCENT = when (choices[which]) {
+                            "Nintendo Red" -> Color.rgb(230, 0, 45)
+                            "Violet" -> Color.rgb(177, 128, 255)
+                            else -> Color.rgb(83, 190, 255)
+                        }
+                        dialog.dismiss()
+                        showPage(PAGE_SETTINGS)
+                    }.setNegativeButton("Cancel", null).show()
+            }
+            "Library" -> {
+                val sortChoices = arrayOf("Added order", "Name A–Z")
+                val sort = prefs.getString(SETTING_SORT, "Added order")
+                val compact = android.widget.Switch(this).apply {
+                    text = "Compact game tiles"
+                    isChecked = prefs.getBoolean(SETTING_COMPACT_TILES, false)
+                }
+                val panel = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(8), dp(20), 0)
+                    addView(label("Sort games", 12, MUTED, true))
+                    val spinner = android.widget.Spinner(this@MainActivity)
+                    spinner.adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, sortChoices)
+                    spinner.setSelection(sortChoices.indexOf(sort).coerceAtLeast(0))
+                    addView(spinner)
+                    addView(compact)
+                    tag = spinner
+                }
+                AlertDialog.Builder(this).setTitle("Library settings").setView(panel)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        val spinner = panel.tag as android.widget.Spinner
+                        prefs.edit().putString(SETTING_SORT, sortChoices[spinner.selectedItemPosition])
+                            .putBoolean(SETTING_COMPACT_TILES, compact.isChecked).apply()
+                        showPage(PAGE_SETTINGS)
+                    }.show()
+            }
+            "Quick Panel" -> {
+                val edge = android.widget.Switch(this).apply {
+                    text = "Open quick panel with edge swipe"
+                    isChecked = prefs.getBoolean(SETTING_EDGE_PANEL, true)
+                }
+                AlertDialog.Builder(this).setTitle("Quick panel")
+                    .setView(LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(8), dp(20), 0)
+                        addView(edge)
+                        addView(label("The session drawer remains available from the session screen. The global quick panel is available from library and settings screens.", 11, MUTED))
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        prefs.edit().putBoolean(SETTING_EDGE_PANEL, edge.isChecked).apply()
+                    }.show()
+            }
+            "Input" -> {
+                val rotate = android.widget.Switch(this).apply {
+                    text = "Allow sensor landscape in sessions"
+                    isChecked = prefs.getBoolean(SETTING_ROTATE_DEFAULT, true)
+                }
+                val touch = android.widget.Switch(this).apply {
+                    text = "Enable touch controller by default"
+                    isChecked = prefs.getBoolean(SETTING_TOUCH_DEFAULT, true)
+                }
+                AlertDialog.Builder(this).setTitle("Input and session defaults")
+                    .setView(LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(8), dp(20), 0)
+                        addView(rotate); addView(touch)
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        prefs.edit().putBoolean(SETTING_ROTATE_DEFAULT, rotate.isChecked)
+                            .putBoolean(SETTING_TOUCH_DEFAULT, touch.isChecked).apply()
+                        sessionAutoRotate = rotate.isChecked
+                        sessionTouchControls = touch.isChecked
+                    }.show()
+            }
+            "System" -> AlertDialog.Builder(this).setTitle("System")
+                .setMessage("Open System for device diagnostics, Runtime Manager for packages, or Keys for your encrypted key vault.")
+                .setItems(arrayOf("Device diagnostics", "Runtime Manager", "Key manager")) { _, which ->
+                    when (which) {
+                        0 -> showPage(PAGE_DEVICE)
+                        1 -> showPage(PAGE_RUNTIMES)
+                        else -> showPage(PAGE_KEYS)
+                    }
+                }.show()
+            "About" -> AlertDialog.Builder(this).setTitle("SN · Switch Native")
+                .setMessage("Console-style Android launcher and compatibility-runtime shell. This build does not yet execute Switch games; CPU context switching, Horizon services, title loading and NVN/Maxwell-to-Vulkan rendering remain under development.")
+                .setPositiveButton("OK", null).show()
         }
     }
 
@@ -144,7 +320,10 @@ class MainActivity : Activity() {
         page.addView(hero)
 
         val games = loadGames()
-        val count = games.length()
+        val sortMode = getSharedPreferences(PREFS, MODE_PRIVATE).getString(SETTING_SORT, "Added order")
+        val orderedGames = (0 until games.length()).mapNotNull { games.optJSONObject(it) }
+            .let { list -> if (sortMode == "Name A–Z") list.sortedBy { it.optString("name").lowercase() } else list }
+        val count = orderedGames.size
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -168,7 +347,7 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val palette = listOf(Color.rgb(48, 67, 91), Color.rgb(75, 49, 73), Color.rgb(43, 78, 76), Color.rgb(83, 65, 42))
             for (i in 0 until count) {
-                val item = games.optJSONObject(i) ?: continue
+                val item = orderedGames[i]
                 val uri = item.optString("uri")
                 val name = item.optString("name", "Unknown game")
                 val format = item.optString("format", "GAME FILE").uppercase()
@@ -194,7 +373,8 @@ class MainActivity : Activity() {
                 tile.addView(label(name, 14, WHITE, true))
                 tile.addView(label(format, 9, Color.rgb(180, 218, 255), true))
                 tile.addView(label(if (available) "SOURCE READY" else "SOURCE MISSING", 9, if (available) Color.rgb(150, 220, 175) else WARNING, true))
-                tile.layoutParams = LinearLayout.LayoutParams(dp(164), dp(202)).apply { rightMargin = dp(10) }
+                val compact = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(SETTING_COMPACT_TILES, false)
+                tile.layoutParams = LinearLayout.LayoutParams(dp(if (compact) 142 else 164), dp(if (compact) 180 else 202)).apply { rightMargin = dp(10) }
                 row.addView(tile)
             }
             strip.addView(row)
@@ -916,6 +1096,7 @@ class MainActivity : Activity() {
         private const val PAGE_RUNTIMES = "runtimes"
         private const val PAGE_DEVICE = "device"
         private const val PAGE_KEYS = "keys"
+        private const val PAGE_SETTINGS = "settings"
         private const val PAGE_SESSION = "session"
         private const val CONTENT_UPDATE = "update"
         private const val CONTENT_DLC = "dlc"
@@ -930,12 +1111,19 @@ class MainActivity : Activity() {
         private const val MAX_ARCHIVE_BYTES = 512L * 1024 * 1024
         private const val PREFS = "sn_library"
         private const val KEY_GAMES = "games"
+        private const val SETTING_ORDER = "settings_order"
+        private const val SETTING_SORT = "library_sort"
+        private const val SETTING_COMPACT_TILES = "compact_tiles"
+        private const val SETTING_EDGE_PANEL = "edge_panel"
+        private const val SETTING_ROTATE_DEFAULT = "rotate_default"
+        private const val SETTING_TOUCH_DEFAULT = "touch_default"
+        private const val SETTING_ACCENT = "accent_theme"
         private const val PROFILE_PREFIX = "profile:"
         private val BG = Color.rgb(11, 15, 20)
         private val PANEL = Color.rgb(25, 32, 42)
         private val WHITE = Color.rgb(239, 244, 250)
         private val MUTED = Color.rgb(151, 164, 181)
-        private val ACCENT = Color.rgb(83, 190, 255)
+        private var ACCENT = Color.rgb(83, 190, 255)
         private val WARNING = Color.rgb(255, 171, 92)
         init { System.loadLibrary("switchruntime") }
     }
