@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
@@ -28,8 +29,9 @@ struct ControllerState final {
 class ControllerInputConsumer final {
 public:
     explicit ControllerInputConsumer(std::size_t capacity = 256)
-        : capacity_(std::max<std::size_t>(capacity, 8)),
-          worker_([this] { consume(); }) {}
+        : capacity_(std::max<std::size_t>(capacity, 8)) {
+        worker_ = std::thread([this] { consume(); });
+    }
 
     ~ControllerInputConsumer() {
         {
