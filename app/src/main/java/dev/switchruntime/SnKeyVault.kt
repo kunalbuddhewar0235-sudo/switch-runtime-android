@@ -37,8 +37,12 @@ class SnKeyVault(context: Context) {
         val temporary = File(root, ".${kind.fileName}.${System.nanoTime()}.tmp")
         try {
             temporary.writeBytes(encrypted)
-            if (target.exists() && !target.delete()) error("Could not replace previous key file")
-            if (!temporary.renameTo(target)) error("Could not save encrypted key file")
+            java.nio.file.Files.move(
+                temporary.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
         } finally {
             temporary.delete()
         }
@@ -51,7 +55,11 @@ class SnKeyVault(context: Context) {
         if (!file.isFile) return Status(false, false, 0)
         return runCatching {
             val bytes = decrypt(file.readBytes())
-            Status(true, true, validate(bytes, kind))
+            try {
+                Status(true, true, validate(bytes, kind))
+            } finally {
+                bytes.fill(0)
+            }
         }.getOrElse { Status(true, false, 0) }
     }
 
