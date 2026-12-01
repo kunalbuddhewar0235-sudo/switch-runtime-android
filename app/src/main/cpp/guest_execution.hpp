@@ -37,8 +37,11 @@ public:
 
         const auto boundary = GuestContextBoundary::prepare(thread, memory);
         switch (boundary.status) {
+            case GuestBoundaryStatus::InvalidGuestStack:
             case GuestBoundaryStatus::GuestStackNotMapped:
                 return {GuestEntryStatus::InvalidGuestStack, 0};
+            case GuestBoundaryStatus::InvalidGuestEntry:
+                return {GuestEntryStatus::InvalidProgramCounter, 0};
             case GuestBoundaryStatus::GuestTlsNotMapped:
                 return {GuestEntryStatus::InvalidGuestTls, 0};
             case GuestBoundaryStatus::EntryNotExecutable:

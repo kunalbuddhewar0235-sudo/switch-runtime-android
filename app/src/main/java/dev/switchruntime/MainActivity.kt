@@ -29,7 +29,7 @@ class MainActivity : Activity() {
         }
         addLine("SN", 30f)
         addLine("Switch Native • Android ARM64 compatibility runtime")
-        addLine("Build: 0.2.0-dev")
+        addLine("Build: 0.1.0-dev")
         addLine("Native core: " + nativeRuntimeVersion())
         addLine(nativeHostAbi())
         addLine(nativeVulkanCapabilities())

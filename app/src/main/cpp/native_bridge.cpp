@@ -142,10 +142,10 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
     if (guest_probe.map(guest_probe_address, static_cast<std::size_t>(page_size),
                        switchruntime::GuestPermission::Read |
                        switchruntime::GuestPermission::Write)) {
-        const auto* direct = guest_probe.host_address(
+        const auto direct = guest_probe.host_address_lease(
             guest_probe_address, sizeof(std::uint32_t),
             switchruntime::GuestPermission::Write);
-        const bool identity = direct == reinterpret_cast<const void*>(
+        const bool identity = direct && direct.get() == reinterpret_cast<const void*>(
             static_cast<std::uintptr_t>(guest_probe_address));
         report += identity ? " Exact guest VA mapping: OK. "
                            : " Exact guest VA mapping: identity mismatch. ";

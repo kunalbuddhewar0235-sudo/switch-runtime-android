@@ -18,8 +18,14 @@ int main() {
     assert(first_read == initially_zero);
     assert(!memory.map(0x10000, 4096, GuestPermission::Read));
     const std::array<std::uint8_t, 4> data{1,2,3,4};
-    const auto* direct = memory.host_address(0x10020, data.size(), GuestPermission::Read);
-    assert(direct == reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x10020)));
+    {
+        const auto direct = memory.host_address_lease(
+            0x10020, data.size(), GuestPermission::Read);
+        assert(direct);
+        assert(direct.get() ==
+               reinterpret_cast<const void*>(static_cast<std::uintptr_t>(0x10020)));
+        // The lease intentionally keeps the region locked until this scope ends.
+    }
     assert(memory.check_access(0x10020, data.size(), GuestPermission::Read));
     assert(memory.check_access(0x10020, data.size(), GuestPermission::Write));
     assert(memory.write(0x10020, data.data(), data.size()));
