@@ -30,10 +30,12 @@ class MainActivity : Activity() {
     private external fun nativeMemoryPlatformDiagnostics(): String
 
     private lateinit var runtimeManager: RuntimePackageManager
+    private lateinit var keyVault: SnKeyVault
     private lateinit var page: LinearLayout
     private lateinit var navLibrary: TextView
     private lateinit var navRuntimes: TextView
     private lateinit var navDevice: TextView
+    private lateinit var navKeys: TextView
     private val io = Executors.newSingleThreadExecutor()
     private val destroyed = AtomicBoolean(false)
     private var currentPage = PAGE_LIBRARY
@@ -42,6 +44,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         runtimeManager = RuntimePackageManager(this)
+        keyVault = SnKeyVault(this)
         window.statusBarColor = BG
         window.navigationBarColor = BG
         renderShell()
@@ -70,12 +73,15 @@ class MainActivity : Activity() {
         navLibrary = navItem("LIBRARY")
         navRuntimes = navItem("RUNTIMES")
         navDevice = navItem("DEVICE")
+        navKeys = navItem("KEYS")
         nav.addView(navLibrary, LinearLayout.LayoutParams(0, dp(48), 1f))
         nav.addView(navRuntimes, LinearLayout.LayoutParams(0, dp(48), 1f))
         nav.addView(navDevice, LinearLayout.LayoutParams(0, dp(48), 1f))
+        nav.addView(navKeys, LinearLayout.LayoutParams(0, dp(48), 1f))
         navLibrary.setOnClickListener { selectedGameUri = null; showPage(PAGE_LIBRARY) }
         navRuntimes.setOnClickListener { selectedGameUri = null; showPage(PAGE_RUNTIMES) }
         navDevice.setOnClickListener { selectedGameUri = null; showPage(PAGE_DEVICE) }
+        navKeys.setOnClickListener { selectedGameUri = null; showPage(PAGE_KEYS) }
         root.addView(nav)
         setContentView(root)
     }
@@ -86,10 +92,12 @@ class MainActivity : Activity() {
         navLibrary.setTextColor(if (target == PAGE_LIBRARY) ACCENT else MUTED)
         navRuntimes.setTextColor(if (target == PAGE_RUNTIMES) ACCENT else MUTED)
         navDevice.setTextColor(if (target == PAGE_DEVICE) ACCENT else MUTED)
+        navKeys.setTextColor(if (target == PAGE_KEYS) ACCENT else MUTED)
         when (target) {
             PAGE_LIBRARY -> if (selectedGameUri == null) renderLibrary() else renderGameDetails(selectedGameUri!!)
             PAGE_RUNTIMES -> renderRuntimes()
             PAGE_DEVICE -> renderDevice()
+            PAGE_KEYS -> renderKeyManager()
         }
     }
 
@@ -238,6 +246,86 @@ class MainActivity : Activity() {
         page.addView(warning)
     }
 
+    private fun renderKeyManager() {
+        page.addView(label("Key manager", 25, WHITE, true))
+        page.addView(label("Import your own legally obtained key files. SN encrypts them at rest using Android Keystore.", 13, MUTED))
+        page.addView(space(16))
+        renderKeyCard(SnKeyVault.Kind.PROD)
+        renderKeyCard(SnKeyVault.Kind.TITLE)
+        val safety = card()
+        safety.addView(label("SECURITY & COMPATIBILITY", 14, WHITE, true))
+        safety.addView(label("Key values are never shown in the interface or written to logs. Files are encrypted with AES-256-GCM; the encryption key is held by Android Keystore. Import validation checks text structure and hexadecimal entries only. It does not prove that keys are authentic, complete or compatible.", 12, MUTED))
+        page.addView(safety)
+        val notice = card()
+        notice.addView(label("Runtime status", 14, WHITE, true))
+        notice.addView(label("Key import does not enable game execution. SN still needs firmware/service support, title-content handling, CPU execution and graphics translation.", 12, MUTED))
+        page.addView(notice)
+    }
+
+    private fun renderKeyCard(kind: SnKeyVault.Kind) {
+        val status = keyVault.status(kind)
+        val item = card()
+        item.addView(label(kind.label.uppercase(), 11, ACCENT, true))
+        item.addView(label(when {
+            !status.present -> "NOT IMPORTED"
+            !status.valid -> "UNREADABLE · Re-import required"
+            else -> "ENCRYPTED · " + status.entries + " entries validated"
+        }, 14, if (status.valid) WHITE else WARNING, true))
+        item.addView(actionButton(if (status.present) "REPLACE " + kind.label.uppercase() else "IMPORT " + kind.label.uppercase()) {
+            chooseKeyFile(kind)
+        })
+        if (status.present) item.addView(actionButton("REMOVE " + kind.label.uppercase()) {
+            AlertDialog.Builder(this).setTitle("Remove " + kind.label + "?")
+                .setMessage("Delete the encrypted copy from SN? Your original source file will not be changed.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Remove") { _, _ ->
+                    runCatching { keyVault.remove(kind) }
+                        .onSuccess { Toast.makeText(this, kind.label + " removed", Toast.LENGTH_SHORT).show(); showPage(PAGE_KEYS) }
+                        .onFailure { Toast.makeText(this, "Could not remove key file", Toast.LENGTH_LONG).show() }
+                }.show()
+        })
+        page.addView(item)
+    }
+
+    private fun chooseKeyFile(kind: SnKeyVault.Kind) {
+        val request = if (kind == SnKeyVault.Kind.PROD) REQUEST_PROD_KEYS else REQUEST_TITLE_KEYS
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }, request)
+    }
+
+    private fun importKeyFile(uri: Uri, kind: SnKeyVault.Kind) {
+        Toast.makeText(this, "Validating and encrypting " + kind.label + "…", Toast.LENGTH_SHORT).show()
+        io.execute {
+            var bytes: ByteArray? = null
+            try {
+                bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_KEY_FILE_BYTES) { "Key file exceeds 2 MiB" }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: error("Could not open selected file")
+                val status = keyVault.import(kind, bytes)
+                postUi {
+                    Toast.makeText(this, kind.label + " encrypted; " + status.entries + " entries validated", Toast.LENGTH_LONG).show()
+                    if (currentPage == PAGE_KEYS) showPage(PAGE_KEYS)
+                }
+            } catch (error: Exception) {
+                postUi { Toast.makeText(this, "Key import failed: " + error.message, Toast.LENGTH_LONG).show() }
+            } finally {
+                bytes?.fill(0)
+            }
+        }
+    }
+
     private fun renderDevice() {
         page.addView(label("Device & diagnostics", 25, WHITE, true))
         page.addView(label("Hardware capabilities detected by SN.", 13, MUTED))
@@ -282,6 +370,8 @@ class MainActivity : Activity() {
         val uri = data?.data ?: return
         if (requestCode == REQUEST_RUNTIME_PACKAGE) importRuntime(uri)
         if (requestCode == REQUEST_GAME_FILE) registerGame(uri)
+        if (requestCode == REQUEST_PROD_KEYS) importKeyFile(uri, SnKeyVault.Kind.PROD)
+        if (requestCode == REQUEST_TITLE_KEYS) importKeyFile(uri, SnKeyVault.Kind.TITLE)
     }
 
     private fun importRuntime(uri: Uri) {
@@ -394,8 +484,12 @@ class MainActivity : Activity() {
         private const val PAGE_LIBRARY = "library"
         private const val PAGE_RUNTIMES = "runtimes"
         private const val PAGE_DEVICE = "device"
+        private const val PAGE_KEYS = "keys"
         private const val REQUEST_RUNTIME_PACKAGE = 4101
         private const val REQUEST_GAME_FILE = 4102
+        private const val REQUEST_PROD_KEYS = 4103
+        private const val REQUEST_TITLE_KEYS = 4104
+        private const val MAX_KEY_FILE_BYTES = 2 * 1024 * 1024
         private const val MAX_ARCHIVE_BYTES = 512L * 1024 * 1024
         private const val PREFS = "sn_library"
         private const val KEY_GAMES = "games"
