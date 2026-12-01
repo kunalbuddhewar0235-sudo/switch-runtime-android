@@ -16,6 +16,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -42,6 +43,10 @@ class MainActivity : Activity() {
     private lateinit var navRuntimes: TextView
     private lateinit var navDevice: TextView
     private lateinit var navKeys: TextView
+    private lateinit var shellHeader: LinearLayout
+    private lateinit var shellNav: LinearLayout
+    private lateinit var shellScroll: ScrollView
+    private var libraryFilter = FILTER_ALL
     private val io = Executors.newSingleThreadExecutor()
     private val destroyed = AtomicBoolean(false)
     private var currentPage = PAGE_LIBRARY
@@ -79,6 +84,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(16), dp(22), dp(12))
         }
+        val menuButton = label("☰", 25, WHITE, true).apply {
+            contentDescription = "Open navigation"; isFocusable = true
+            setPadding(0, dp(8), dp(16), dp(8)); setOnClickListener { showNavigationDrawer() }
+        }
+        header.addView(menuButton)
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(label("SN", 30, WHITE, true))
         brand.addView(label("SWITCH NATIVE", 10, MUTED, true))
@@ -89,12 +99,14 @@ class MainActivity : Activity() {
             setOnClickListener { selectedGameUri = null; showPage(PAGE_SETTINGS) }
         }
         header.addView(settingsShortcut)
+        shellHeader = header
         root.addView(header)
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
             setPadding(dp(16), 0, dp(16), dp(18))
         }
+        shellScroll = scroll
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(page)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -116,16 +128,21 @@ class MainActivity : Activity() {
         navRuntimes.setOnClickListener { selectedGameUri = null; showPage(PAGE_RUNTIMES) }
         navDevice.setOnClickListener { selectedGameUri = null; showPage(PAGE_DEVICE) }
         navKeys.setOnClickListener { selectedGameUri = null; showPage(PAGE_KEYS) }
+        shellNav = nav
         root.addView(nav)
         setContentView(root)
     }
 
     private fun showPage(target: String) {
         currentPage = target
-        requestedOrientation = if (target == PAGE_SESSION) {
+        val inSession = target == PAGE_SESSION
+        shellHeader.visibility = if (inSession) View.GONE else View.VISIBLE
+        shellNav.visibility = if (inSession) View.GONE else View.VISIBLE
+        shellScroll.setPadding(if (inSession) 0 else dp(16), 0, if (inSession) 0 else dp(16), if (inSession) 0 else dp(18))
+        requestedOrientation = if (inSession) {
             if (sessionAutoRotate) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        if (target == PAGE_SESSION) enterImmersiveSession() else leaveImmersiveSession()
+        if (target == PAGE_SESSION) window.decorView.post { enterImmersiveSession() } else leaveImmersiveSession()
         page.removeAllViews()
         navLibrary.setTextColor(if (target == PAGE_LIBRARY) ACCENT else MUTED)
         navRuntimes.setTextColor(if (target == PAGE_RUNTIMES) ACCENT else MUTED)
@@ -133,6 +150,8 @@ class MainActivity : Activity() {
         navKeys.setTextColor(if (target == PAGE_KEYS) ACCENT else MUTED)
         when (target) {
             PAGE_LIBRARY -> if (selectedGameUri == null) renderLibrary() else renderGameDetails(selectedGameUri!!)
+            PAGE_HOME -> renderLibrary()
+            PAGE_HOME_BREW -> renderHomebrew()
             PAGE_RUNTIMES -> renderRuntimes()
             PAGE_DEVICE -> renderDevice()
             PAGE_KEYS -> renderKeyManager()
@@ -312,7 +331,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(20), dp(20), dp(18))
             background = roundedPanel(Color.rgb(28, 37, 50), dp(18))
         }
-        hero.addView(label("SN  ·  CONSOLE MODE", 10, ACCENT, true))
+        hero.addView(label("SN  ·  uLAUNCH-INSPIRED HOME", 10, ACCENT, true))
         hero.addView(space(6))
         hero.addView(label("One place for your Switch library.", 21, WHITE, true))
         hero.addView(label("Import your own game files, manage runtime packages and check device readiness.", 12, MUTED))
@@ -324,16 +343,29 @@ class MainActivity : Activity() {
         val orderedGames = (0 until games.length()).mapNotNull { games.optJSONObject(it) }
             .let { list -> if (sortMode == "Name A–Z") list.sortedBy { it.optString("name").lowercase() } else list }
         val count = orderedGames.size
+        val folders = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        folders.addView(shortcutTile("GAMES", "${orderedGames.count { it.optString("format").lowercase() != "nro" }} titles") {
+            libraryFilter = FILTER_GAMES; selectedGameUri = null; showPage(PAGE_LIBRARY)
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(5) })
+        folders.addView(shortcutTile("HOMEBREW", "${orderedGames.count { it.optString("format").lowercase() == "nro" }} apps") {
+            showPage(PAGE_HOME_BREW)
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
+        page.addView(label("FOLDERS", 10, ACCENT, true)); page.addView(folders)
+        val visibleGames = orderedGames.filter { item -> when (libraryFilter) {
+            FILTER_GAMES -> item.optString("format").lowercase() != "nro"
+            FILTER_HOME_BREW -> item.optString("format").lowercase() == "nro"
+            else -> true
+        } }
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(8))
         }
-        heading.addView(label("ALL GAMES", 11, WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(label("$count IN LIBRARY", 10, MUTED, true))
+        heading.addView(label(if (libraryFilter == FILTER_GAMES) "GAMES" else "ALL GAMES", 11, WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(label("${visibleGames.size} IN VIEW", 10, MUTED, true))
         page.addView(heading)
 
-        if (count == 0) {
+        if (visibleGames.isEmpty()) {
             val empty = card().apply { background = roundedPanel(PANEL, dp(16)) }
             empty.addView(label("Your library is empty", 17, WHITE, true))
             empty.addView(label("Added NSP, XCI, NSZ, XCZ or NRO file references will appear here as selectable game tiles.", 12, MUTED))
@@ -346,8 +378,8 @@ class MainActivity : Activity() {
             }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val palette = listOf(Color.rgb(48, 67, 91), Color.rgb(75, 49, 73), Color.rgb(43, 78, 76), Color.rgb(83, 65, 42))
-            for (i in 0 until count) {
-                val item = orderedGames[i]
+            for (i in visibleGames.indices) {
+                val item = visibleGames[i]
                 val uri = item.optString("uri")
                 val name = item.optString("name", "Unknown game")
                 val format = item.optString("format", "GAME FILE").uppercase()
@@ -360,15 +392,14 @@ class MainActivity : Activity() {
                     isClickable = true
                     setOnClickListener { selectedGameUri = uri; showPage(PAGE_LIBRARY) }
                 }
-                val cover = TextView(this).apply {
-                    text = "SN"
-                    textSize = 30f
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER
+                val artworkUri = item.optString("artworkUri")
+                val cover = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
                     background = roundedPanel(Color.argb(70, 0, 0, 0), dp(10))
+                    if (artworkUri.isNotBlank()) setImageURI(Uri.parse(artworkUri)) else setImageResource(android.R.drawable.ic_menu_gallery)
+                    contentDescription = "$name artwork"
                 }
-                tile.addView(cover, LinearLayout.LayoutParams(-1, dp(92)))
+                tile.addView(cover, LinearLayout.LayoutParams(-1, dp(112)))
                 tile.addView(space(10))
                 tile.addView(label(name, 14, WHITE, true))
                 tile.addView(label(format, 9, Color.rgb(180, 218, 255), true))
@@ -427,6 +458,9 @@ class MainActivity : Activity() {
         page.addView(actionButton("←  BACK TO LIBRARY") { selectedGameUri = null; showPage(PAGE_LIBRARY) })
         page.addView(space(8))
         page.addView(label(item.optString("name", "Game"), 24, WHITE, true))
+        val artworkUri = item.optString("artworkUri")
+        if (artworkUri.isNotBlank()) page.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageURI(Uri.parse(artworkUri)) }, LinearLayout.LayoutParams(-1, dp(180)))
+        page.addView(actionButton("▧  SET GAME ARTWORK") { chooseGameArtwork(uriString) })
         page.addView(label(item.optString("format", "unknown").uppercase() + "  ·  LOCAL FILE", 11, ACCENT, true))
         val fileUri = Uri.parse(uriString)
         val available = canRead(fileUri)
@@ -449,7 +483,10 @@ class MainActivity : Activity() {
         page.addView(settings)
         renderContentGroup(uriString, CONTENT_UPDATE, "GAME UPDATE")
         renderContentGroup(uriString, CONTENT_DLC, "DLC")
-        page.addView(actionButton(if (available) "▶  PLAY GAME" else "PLAY · SOURCE UNAVAILABLE", enabled = available) { sessionGameUri = uriString; showPage(PAGE_SESSION) })
+        page.addView(actionButton(if (available) "▶  PLAY GAME" else "PLAY · SOURCE UNAVAILABLE", enabled = available) {
+            sessionGameUri = uriString; sessionPaused = false
+            window.decorView.post { showPage(PAGE_SESSION); enterImmersiveSession() }
+        })
         page.addView(actionButton("REMOVE FROM LIBRARY") { confirmRemove(uriString) })
         page.addView(label("Removing a game only removes its SN library entry and saved profile. The source file is never deleted.", 11, MUTED))
     }
@@ -517,6 +554,10 @@ class MainActivity : Activity() {
 
     private fun enterImmersiveSession() {
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let { it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; it.hide(android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.navigationBars()) }
+        }
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
@@ -541,6 +582,7 @@ class MainActivity : Activity() {
 
     private fun leaveImmersiveSession() {
         window.decorView.setOnSystemUiVisibilityChangeListener(null)
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(true)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
@@ -580,6 +622,26 @@ class MainActivity : Activity() {
             }
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    private fun showNavigationDrawer() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(14)); background = roundedPanel(Color.rgb(18, 23, 31), dp(18)) }
+        panel.addView(label("SN  /  NAVIGATION", 11, ACCENT, true)); panel.addView(label("Explore", 21, WHITE, true))
+        val drawer = android.app.Dialog(this)
+        fun destination(title: String, target: String) { panel.addView(actionButton(title) { selectedGameUri = null; if (target == PAGE_LIBRARY) libraryFilter = FILTER_ALL; drawer.dismiss(); showPage(target) }) }
+        destination("⌂  HOME", PAGE_HOME); destination("▦  GAMES", PAGE_LIBRARY); destination("◇  HOMEBREW", PAGE_HOME_BREW); destination("⚙  RUNTIME", PAGE_RUNTIMES); destination("⚙  SETTINGS", PAGE_SETTINGS)
+        panel.addView(actionButton("CLOSE") { drawer.dismiss() })
+        drawer.setContentView(panel)
+        drawer.window?.let { w -> w.setBackgroundDrawableResource(android.R.color.transparent); w.setLayout((resources.displayMetrics.widthPixels * 0.78f).toInt(), -1); w.setGravity(Gravity.LEFT or Gravity.CENTER_VERTICAL); w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); val p = w.attributes; p.dimAmount = 0.4f; w.attributes = p }
+        drawer.show(); drawer.window?.setLayout((resources.displayMetrics.widthPixels * 0.78f).toInt(), -1)
+    }
+
+    private fun renderHomebrew() {
+        page.addView(label("HOME  /  HOMEBREW", 11, ACCENT, true)); page.addView(label("Homebrew", 27, WHITE, true)); page.addView(label("Your registered NRO homebrew files.", 13, MUTED))
+        val games = loadGames(); val items = (0 until games.length()).mapNotNull { games.optJSONObject(it) }.filter { it.optString("format").equals("nro", true) }
+        if (items.isEmpty()) { val empty = card(); empty.addView(label("No homebrew apps yet", 16, WHITE, true)); empty.addView(label("Add an NRO file from Games. Homebrew execution is not implemented yet.", 12, MUTED)); page.addView(empty) }
+        else items.forEach { item -> val uri = item.optString("uri"); page.addView(shortcutTile(item.optString("name", "Homebrew"), if (canRead(Uri.parse(uri))) "NRO · source available" else "NRO · source missing") { selectedGameUri = uri; showPage(PAGE_LIBRARY) }) }
+        page.addView(label("NRO files are catalogued only; SN does not execute homebrew binaries yet.", 11, MUTED))
     }
 
     private fun showGlobalQuickPanel(fromLeftEdge: Boolean) {
@@ -991,6 +1053,20 @@ class MainActivity : Activity() {
         }, REQUEST_RUNTIME_PACKAGE)
     }
 
+    private fun chooseGameArtwork(gameUri: String) {
+        selectedGameUri = gameUri
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) }, REQUEST_GAME_ARTWORK)
+    }
+
+    private fun registerGameArtwork(artwork: Uri) {
+        val gameUri = selectedGameUri ?: return
+        try { contentResolver.takePersistableUriPermission(artwork, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        val games = loadGames()
+        for (i in 0 until games.length()) { val item = games.optJSONObject(i) ?: continue; if (item.optString("uri") == gameUri) item.put("artworkUri", artwork.toString()) }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_GAMES, games.toString()).apply()
+        Toast.makeText(this, "Game artwork saved", Toast.LENGTH_SHORT).show(); showPage(PAGE_LIBRARY)
+    }
+
     private fun chooseGameFile() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -1006,6 +1082,7 @@ class MainActivity : Activity() {
         val uri = data?.data ?: return
         if (requestCode == REQUEST_RUNTIME_PACKAGE) importRuntime(uri)
         if (requestCode == REQUEST_GAME_FILE) registerGame(uri)
+        if (requestCode == REQUEST_GAME_ARTWORK) registerGameArtwork(uri)
         if (requestCode == REQUEST_PROD_KEYS) importKeyFile(uri, SnKeyVault.Kind.PROD)
         if (requestCode == REQUEST_TITLE_KEYS) importKeyFile(uri, SnKeyVault.Kind.TITLE)
         if (requestCode == REQUEST_UPDATE_FILE) registerContentFile(uri, CONTENT_UPDATE)
@@ -1134,6 +1211,10 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val PAGE_HOME = "home"
+        private const val PAGE_HOME_BREW = "homebrew"
+        private const val FILTER_ALL = "all"
+        private const val FILTER_GAMES = "games"
         private const val PAGE_LIBRARY = "library"
         private const val PAGE_RUNTIMES = "runtimes"
         private const val PAGE_DEVICE = "device"
@@ -1145,6 +1226,7 @@ class MainActivity : Activity() {
         private const val CONTENT_PREFIX = "content:"
         private const val REQUEST_RUNTIME_PACKAGE = 4101
         private const val REQUEST_GAME_FILE = 4102
+        private const val REQUEST_GAME_ARTWORK = 4107
         private const val REQUEST_PROD_KEYS = 4103
         private const val REQUEST_TITLE_KEYS = 4104
         private const val REQUEST_UPDATE_FILE = 4105
