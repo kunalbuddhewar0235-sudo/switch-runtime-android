@@ -2,6 +2,8 @@ package dev.switchruntime
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -39,7 +41,6 @@ class MainActivity : Activity() {
     private lateinit var navDevice: TextView
     private lateinit var navKeys: TextView
     private val io = Executors.newSingleThreadExecutor()
-    private val inputBridge = SnInputBridge()
     private val destroyed = AtomicBoolean(false)
     private var currentPage = PAGE_LIBRARY
     private var selectedGameUri: String? = null
@@ -93,6 +94,7 @@ class MainActivity : Activity() {
 
     private fun showPage(target: String) {
         currentPage = target
+        requestedOrientation = if (target == PAGE_SESSION) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         page.removeAllViews()
         navLibrary.setTextColor(if (target == PAGE_LIBRARY) ACCENT else MUTED)
         navRuntimes.setTextColor(if (target == PAGE_RUNTIMES) ACCENT else MUTED)
@@ -189,31 +191,26 @@ class MainActivity : Activity() {
         }
         page.addView(actionButton("←  GAME DETAILS") { selectedGameUri = uri; showPage(PAGE_LIBRARY) })
         page.addView(label(game.optString("name", "Game"), 22, WHITE, true))
-        page.addView(label("GAME SESSION · CONTROLLER PREVIEW", 10, ACCENT, true))
+        page.addView(label("GAME SESSION · LANDSCAPE · SENSOR ROTATION", 10, ACCENT, true))
         val controllerCard = card()
         controllerCard.addView(label("TOUCH CONTROLLER", 11, ACCENT, true))
         controllerCard.addView(label("Eden-inspired layout · multi-touch buttons and analog area", 12, MUTED))
         val controllerStatus = label("Input bridge ready · no buttons pressed", 11, WHITE)
         val controller = SnControllerView(this).apply {
             onStateChanged = { state ->
-                val published = inputBridge.publish(
-                    state.buttons, state.leftX, state.leftY, state.rightX, state.rightY
-                )
+                val buttons = state.buttons
                 val bitIndex = mapOf(
                     "A" to 0, "B" to 1, "X" to 2, "Y" to 3,
                     "UP" to 4, "DOWN" to 5, "LEFT" to 6, "RIGHT" to 7,
                     "L" to 8, "R" to 9, "ZL" to 10, "ZR" to 11,
                     "PLUS" to 12, "MINUS" to 13
                 )
-                val mask = published.buttons.fold(0L) { acc, name ->
+                val mask = buttons.fold(0L) { acc, name ->
                     val bit = bitIndex[name]
                     if (bit == null) acc else acc or (1L shl bit)
                 }
-                nativeSubmitControllerState(mask, published.leftX, published.leftY, published.rightX, published.rightY)
-                controllerStatus.text = "SN input #${published.sequence}  ·  " +
-                    (published.buttons.joinToString(", ").ifEmpty { "No buttons pressed" }) +
-                    "  ·  L(${"%.2f".format(published.leftX)}, ${"%.2f".format(published.leftY)})" +
-                    "  R(${"%.2f".format(published.rightX)}, ${"%.2f".format(published.rightY)})"
+                nativeSubmitControllerState(mask, state.leftX, state.leftY, state.rightX, state.rightY)
+                controllerStatus.text = safeDiagnostic { nativeControllerInputStatus() }
             }
         }
         controllerCard.addView(controller, LinearLayout.LayoutParams(-1, dp(340)))
@@ -616,6 +613,20 @@ class MainActivity : Activity() {
 
     private fun space(height: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onBackPressed() {
+        if (currentPage == PAGE_SESSION) {
+            sessionGameUri = null
+            showPage(PAGE_LIBRARY)
+            return
+        }
+        super.onBackPressed()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        showPage(currentPage)
+    }
 
     override fun onDestroy() {
         destroyed.set(true)
