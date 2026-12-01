@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private var selectedGameUri: String? = null
     private var sessionGameUri: String? = null
     private var pendingContentKind: String? = null
+    private var sessionAutoRotate = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,7 +95,9 @@ class MainActivity : Activity() {
 
     private fun showPage(target: String) {
         currentPage = target
-        requestedOrientation = if (target == PAGE_SESSION) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        requestedOrientation = if (target == PAGE_SESSION) {
+            if (sessionAutoRotate) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        } else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         page.removeAllViews()
         navLibrary.setTextColor(if (target == PAGE_LIBRARY) ACCENT else MUTED)
         navRuntimes.setTextColor(if (target == PAGE_RUNTIMES) ACCENT else MUTED)
@@ -193,6 +196,11 @@ class MainActivity : Activity() {
         page.addView(label(game.optString("name", "Game"), 22, WHITE, true))
         page.addView(label("GAME SESSION · LANDSCAPE · SENSOR ROTATION", 10, ACCENT, true))
         SnLog.info("game_session_opened", "sensor landscape requested")
+        page.addView(actionButton(if (sessionAutoRotate) "AUTO ROTATE: ON  ·  TAP TO LOCK" else "AUTO ROTATE: OFF  ·  TAP TO ENABLE") {
+            sessionAutoRotate = !sessionAutoRotate
+            SnLog.info("session_rotation_changed", if (sessionAutoRotate) "sensor landscape" else "fixed landscape")
+            showPage(PAGE_SESSION)
+        })
         val controllerCard = card()
         controllerCard.addView(label("TOUCH CONTROLLER", 11, ACCENT, true))
         controllerCard.addView(label("Eden-inspired layout · multi-touch buttons and analog area", 12, MUTED))
