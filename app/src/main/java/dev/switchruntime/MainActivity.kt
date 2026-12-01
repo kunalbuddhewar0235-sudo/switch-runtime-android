@@ -608,15 +608,19 @@ class MainActivity : Activity() {
                 bytes = contentResolver.openInputStream(uri)?.use { input ->
                     val output = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
-                    var total = 0
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= MAX_KEY_FILE_BYTES) { "Key file exceeds 2 MiB" }
-                        output.write(buffer, 0, count)
+                    try {
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_KEY_FILE_BYTES) { "Key file exceeds 2 MiB" }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    } finally {
+                        buffer.fill(0)
                     }
-                    output.toByteArray()
                 } ?: error("Could not open selected file")
                 val status = keyVault.import(kind, bytes)
                 SnLog.info("key_import_succeeded", "slot=${kind.name}; entries=${status.entries}")

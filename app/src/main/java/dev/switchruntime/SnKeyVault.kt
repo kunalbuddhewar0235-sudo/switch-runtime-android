@@ -120,10 +120,12 @@ class SnKeyVault(context: Context) {
             require(split > 0) { "Line ${index + 1}: expected name=hex format" }
             val name = line.substring(0, split).trim()
             val rawValue = line.substring(split + 1).trim()
-            val value = if (rawValue.startsWith("0x", true)) rawValue.substring(2) else rawValue
+            val withoutPrefix = if (rawValue.startsWith("0x", true)) rawValue.substring(2) else rawValue
+            // Permit visual grouping/wrapping from text editors, but never non-hex data.
+            val value = withoutPrefix.filterNot { it.isWhitespace() }
             require(name.matches(Regex("[A-Za-z0-9_./-]{2,128}"))) { "Line ${index + 1}: invalid key name" }
             require(value.length in 32..512 && value.length % 2 == 0 && value.matches(Regex("[0-9a-fA-F]+"))) {
-                "Line ${index + 1}: value must be an even-length hexadecimal string (16–256 bytes)"
+                "Line ${index + 1}: invalid hexadecimal value; normalized length is ${value.length} characters (expected 32–512 and even)"
             }
             require(entries.put(name.lowercase(), value) == null) { "Line ${index + 1}: duplicate key name" }
         }
