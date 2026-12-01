@@ -41,3 +41,15 @@ gradle :app:assembleDebug
 ```
 
 Requires Android SDK 35 and NDK 27.2.12479018. GitHub Actions builds the debug APK and runs native tests.
+
+## Launcher and settings UX references
+
+SN's Android launcher adapts interaction patterns from independent Nintendo Switch homebrew projects:
+- [uLaunch](https://github.com/XorTroll/uLaunch): configurable launcher grid, movable entries, folders, and theme support.
+- [Ultrahand Overlay](https://github.com/ppkantorski/Ultrahand-Overlay): edge-invoked quick panel, grouped/nested settings, touch gestures, and configurable shortcuts.
+- [Homebrew Menu](https://switchbrew.org/wiki/Homebrew_Menu): controller/touch navigation and configurable themes.
+- [sys-clk](https://github.com/retronx-team/sys-clk): per-title profiles and an overlay/front-end split.
+
+These projects are design and research references only. SN's Android UI is independently implemented with Android APIs; no uLaunch, Tesla, Ultrahand, or Switch firmware source code is vendored. Their Switch-only system services and privileged features are not assumed to exist on Android.
+
+Current launcher settings include accent theme, library sorting, compact tiles, session defaults, quick-panel edge gestures, and persistent settings-section ordering. Options that would require a functioning guest runtime or Vulkan renderer remain unavailable until those systems exist and pass tests.
