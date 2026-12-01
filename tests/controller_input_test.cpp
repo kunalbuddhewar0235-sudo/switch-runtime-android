@@ -41,6 +41,19 @@ int main() {
     assert(neutral.buttons == 0);
     assert(neutral.left_x == 0 && neutral.left_y == 0);
     assert(neutral.right_x == 0 && neutral.right_y == 0);
+    // Deterministic overflow: pause the consumer, overfill the bounded queue,
+    // then resume and verify newest-state delivery and exact drop accounting.
+    ControllerInputConsumer overflow(8, true);
+    for (std::uint64_t i = 1; i <= 20; ++i)
+        assert(overflow.submit(i, 0, 0, 0, 0, i) == i);
+    assert(overflow.pending_events() == 8);
+    assert(overflow.dropped_events() == 12);
+    overflow.resume_consumer();
+    assert(overflow.wait_until_consumed(20, 2s));
+    assert(overflow.snapshot().sequence == 20);
+    assert(overflow.snapshot().buttons == 20);
+    assert(overflow.pending_events() == 0);
+
     // Bounded queue accounting and high-volume producer/consumer stress.
     ControllerInputConsumer stress(8);
     constexpr std::uint64_t kEvents = 100000;
