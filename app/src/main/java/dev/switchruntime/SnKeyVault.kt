@@ -36,6 +36,7 @@ class SnKeyVault(context: Context) {
         val target = File(root, kind.fileName)
         val temporary = File(root, ".${kind.fileName}.${System.nanoTime()}.tmp")
         val backup = File(root, ".${kind.fileName}.bak")
+        recoverBackup(target, backup)
         try {
             java.io.FileOutputStream(temporary).use { stream ->
                 stream.write(encrypted)
@@ -61,6 +62,7 @@ class SnKeyVault(context: Context) {
     @Synchronized
     fun status(kind: Kind): Status {
         val file = File(root, kind.fileName)
+        recoverBackup(file, File(root, ".${kind.fileName}.bak"))
         if (!file.isFile) return Status(false, false, 0)
         return runCatching {
             val bytes = decrypt(file.readBytes())
@@ -75,7 +77,17 @@ class SnKeyVault(context: Context) {
     @Synchronized
     fun remove(kind: Kind) {
         val file = File(root, kind.fileName)
+        val backup = File(root, ".${kind.fileName}.bak")
         if (file.exists() && !file.delete()) error("Could not remove encrypted key file")
+        if (backup.exists() && !backup.delete()) error("Could not remove encrypted key backup")
+    }
+
+    private fun recoverBackup(target: File, backup: File) {
+        if (!target.exists() && backup.exists()) {
+            require(backup.renameTo(target)) { "Could not recover previous encrypted key file" }
+        } else if (target.exists() && backup.exists()) {
+            backup.delete()
+        }
     }
 
     private fun validate(bytes: ByteArray, kind: Kind): Int {
