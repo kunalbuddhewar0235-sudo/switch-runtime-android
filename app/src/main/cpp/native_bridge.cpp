@@ -3,6 +3,7 @@
 #include "guest_memory.hpp"
 #include "native_abi.hpp"
 #include "vulkan_backend.hpp"
+#include "controller_input.hpp"
 
 #include <string>
 #include <cerrno>
@@ -12,15 +13,11 @@
 #include <cstring>
 #include <cstdio>
 #include <atomic>
+#include <chrono>
 
 namespace {
 switchruntime::MemoryLedger ledger;
-std::atomic<std::uint64_t> controller_buttons{0};
-std::atomic<float> controller_left_x{0.0f};
-std::atomic<float> controller_left_y{0.0f};
-std::atomic<float> controller_right_x{0.0f};
-std::atomic<float> controller_right_y{0.0f};
-std::atomic<std::uint64_t> controller_sequence{0};
+switchruntime::ControllerInputConsumer controller_input;
 }
 
 
@@ -28,30 +25,28 @@ extern "C" JNIEXPORT void JNICALL
 Java_dev_switchruntime_MainActivity_nativeSubmitControllerState(
     JNIEnv*, jobject, jlong buttons, jfloat left_x, jfloat left_y,
     jfloat right_x, jfloat right_y) {
-    controller_buttons.store(static_cast<std::uint64_t>(buttons), std::memory_order_relaxed);
-    controller_left_x.store(left_x, std::memory_order_relaxed);
-    controller_left_y.store(left_y, std::memory_order_relaxed);
-    controller_right_x.store(right_x, std::memory_order_relaxed);
-    controller_right_y.store(right_y, std::memory_order_relaxed);
-    controller_sequence.fetch_add(1, std::memory_order_release);
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    const auto timestamp = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+    controller_input.submit(static_cast<std::uint64_t>(buttons),
+                            left_x, left_y, right_x, right_y, timestamp);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeControllerInputStatus(JNIEnv* env, jobject) {
-    const auto sequence = controller_sequence.load(std::memory_order_acquire);
-    const auto buttons = controller_buttons.load(std::memory_order_relaxed);
+    const auto state = controller_input.snapshot();
+    char mask[32]{};
+    std::snprintf(mask, sizeof(mask), "%llx",
+                  static_cast<unsigned long long>(state.buttons));
     const std::string status =
-        "JNI input bridge: active; sequence=" + std::to_string(sequence) +
-        "; button_mask=0x" + [&]() {
-            char buffer[32]{};
-            std::snprintf(buffer, sizeof(buffer), "%llx",
-                static_cast<unsigned long long>(buttons));
-            return std::string(buffer);
-        }() +
-        "; left=(" + std::to_string(controller_left_x.load()) + "," +
-        std::to_string(controller_left_y.load()) + ")" +
-        "; right=(" + std::to_string(controller_right_x.load()) + "," +
-        std::to_string(controller_right_y.load()) + "). Guest input consumer is not connected.";
+        "Native input consumer: active; sequence=" + std::to_string(state.sequence) +
+        "; button_mask=0x" + std::string(mask) +
+        "; left=(" + std::to_string(state.left_x) + ", " +
+        std::to_string(state.left_y) + ")" +
+        "; right=(" + std::to_string(state.right_x) + ", " +
+        std::to_string(state.right_y) + ")" +
+        "; dropped=" + std::to_string(controller_input.dropped_events()) +
+        ". Horizon input service is not connected."; 
     return env->NewStringUTF(status.c_str());
 }
 
