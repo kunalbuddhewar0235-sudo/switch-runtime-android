@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private external fun nativeVulkanCapabilities(): String
     private external fun nativeGuestExecutionStatus(): String
     private external fun nativeMemoryPlatformDiagnostics(): String
+    private external fun nativeSubmitControllerState(buttons: Long, leftX: Float, leftY: Float, rightX: Float, rightY: Float)
+    private external fun nativeControllerInputStatus(): String
 
     private lateinit var runtimeManager: RuntimePackageManager
     private lateinit var keyVault: SnKeyVault
@@ -197,6 +199,17 @@ class MainActivity : Activity() {
                 val published = inputBridge.publish(
                     state.buttons, state.leftX, state.leftY, state.rightX, state.rightY
                 )
+                val bitIndex = mapOf(
+                    "A" to 0, "B" to 1, "X" to 2, "Y" to 3,
+                    "UP" to 4, "DOWN" to 5, "LEFT" to 6, "RIGHT" to 7,
+                    "L" to 8, "R" to 9, "ZL" to 10, "ZR" to 11,
+                    "PLUS" to 12, "MINUS" to 13
+                )
+                val mask = published.buttons.fold(0L) { acc, name ->
+                    val bit = bitIndex[name]
+                    if (bit == null) acc else acc or (1L shl bit)
+                }
+                nativeSubmitControllerState(mask, published.leftX, published.leftY, published.rightX, published.rightY)
                 controllerStatus.text = "SN input #${published.sequence}  ·  " +
                     (published.buttons.joinToString(", ").ifEmpty { "No buttons pressed" }) +
                     "  ·  L(${"%.2f".format(published.leftX)}, ${"%.2f".format(published.leftY)})" +
@@ -208,10 +221,8 @@ class MainActivity : Activity() {
         page.addView(controllerCard)
         val gate = card()
         gate.addView(label("RUNTIME EXECUTION BLOCKED", 12, WARNING, true))
-        gate.addView(label("The controller surface is interactive, but it is not yet connected to guest input. SN cannot execute this Switch title yet: the guest CPU trap/context boundary, Horizon service layer, title-content handling, NVN/Maxwell translation and Vulkan presentation are incomplete.", 12, MUTED))
-        gate.addView(actionButton("CONTROLLER INPUT TEST") {
-            Toast.makeText(this, "Touch controller detected. Runtime input bridge is not connected yet.", Toast.LENGTH_LONG).show()
-        })
+        gate.addView(label("Touch events now flow through the SN event queue and JNI into a native controller-state snapshot. The guest input consumer is not connected yet, so this does not control a running game. CPU context, Horizon services, title-content handling, NVN/Maxwell translation and Vulkan presentation remain incomplete.", 12, MUTED))
+        gate.addView(label(safeDiagnostic { nativeControllerInputStatus() }, 11, MUTED))
         page.addView(gate)
     }
 
