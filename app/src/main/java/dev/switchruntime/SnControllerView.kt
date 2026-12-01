@@ -25,6 +25,9 @@ class SnControllerView @JvmOverloads constructor(
     private var stickX = 0f
     private var stickY = 0f
     private var stickActive = false
+    private var rightStickX = 0f
+    private var rightStickY = 0f
+    private var rightStickActive = false
 
     init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
 
@@ -35,6 +38,7 @@ class SnControllerView @JvmOverloads constructor(
         val leftX = width * 0.19f
         val centerY = height * 0.69f
         drawStick(canvas, leftX, centerY, r, stickX, stickY, stickActive, "L")
+        drawStick(canvas, width * 0.79f, height * 0.88f, r * 0.78f, rightStickX, rightStickY, rightStickActive, "R")
         drawButton(canvas, width * 0.81f, centerY - r * 0.85f, r * 0.58f, "X")
         drawButton(canvas, width * 0.91f, centerY, r * 0.58f, "A")
         drawButton(canvas, width * 0.81f, centerY + r * 0.85f, r * 0.58f, "B")
@@ -84,10 +88,22 @@ class SnControllerView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val names = linkedSetOf<String>()
         var sx = stickX; var sy = stickY; var left = false
+        var rsx = rightStickX; var rsy = rightStickY; var right = false
         for (i in 0 until event.pointerCount) {
             val x = event.getX(i); val y = event.getY(i)
             val nx = x / width.coerceAtLeast(1); val ny = y / height.coerceAtLeast(1)
-            if (nx < 0.39f && ny > 0.38f) {
+            if (nx < 0.34f && ny > 0.78f) {
+                when {
+                    nx < 0.13f -> names.add("LEFT")
+                    nx > 0.25f -> names.add("RIGHT")
+                    else -> names.add("DOWN")
+                }
+            } else if (nx in 0.61f..0.97f && ny > 0.78f) {
+                right = true
+                val cx = width * 0.79f; val cy = height * 0.88f
+                val radius = min(width, height) * 0.082f
+                rsx = (x-cx).coerceIn(-radius, radius); rsy = (y-cy).coerceIn(-radius, radius)
+            } else if (nx < 0.39f && ny > 0.38f) {
                 left = true
                 val cx = width * 0.19f; val cy = height * 0.69f
                 val radius = min(width, height) * 0.105f
@@ -119,7 +135,8 @@ class SnControllerView @JvmOverloads constructor(
         }
         active.clear(); active.addAll(names)
         stickX = sx; stickY = sy; stickActive = left
-        onInputChanged?.invoke((active + if (left) setOf("LEFT_STICK") else emptySet()).joinToString(", ").ifEmpty { "No buttons pressed" })
+        rightStickX = rsx; rightStickY = rsy; rightStickActive = right
+        onInputChanged?.invoke((active + (if (left) setOf("LEFT_STICK") else emptySet()) + (if (right) setOf("RIGHT_STICK") else emptySet())).joinToString(", ").ifEmpty { "No buttons pressed" })
         invalidate()
         return true
     }
