@@ -3,14 +3,17 @@
 
 int main() {
     using namespace switchruntime;
-    assert(GuestEntryStatus::InvalidGuestStack != GuestEntryStatus::InvalidThreadState);
-    assert(GuestEntryStatus::InvalidProgramCounter != GuestEntryStatus::InvalidThreadState);
-    // Boundary status mapping is exercised through the same preflight switch
-    // by compiling this header in the native test suite; enum values remain
-    // distinct to prevent invalid guest inputs being reported as thread state.
-    static_assert(static_cast<unsigned>(GuestBoundaryStatus::InvalidGuestStack) !=
-                  static_cast<unsigned>(GuestBoundaryStatus::ThreadNotRunnable));
-    static_assert(static_cast<unsigned>(GuestBoundaryStatus::InvalidGuestEntry) !=
-                  static_cast<unsigned>(GuestBoundaryStatus::ThreadNotRunnable));
+    assert(map_guest_boundary_status(GuestBoundaryStatus::InvalidGuestStack) ==
+           GuestEntryStatus::InvalidGuestStack);
+    assert(map_guest_boundary_status(GuestBoundaryStatus::GuestStackNotMapped) ==
+           GuestEntryStatus::InvalidGuestStack);
+    assert(map_guest_boundary_status(GuestBoundaryStatus::InvalidGuestEntry) ==
+           GuestEntryStatus::InvalidProgramCounter);
+    assert(map_guest_boundary_status(GuestBoundaryStatus::GuestTlsNotMapped) ==
+           GuestEntryStatus::InvalidGuestTls);
+    assert(map_guest_boundary_status(GuestBoundaryStatus::EntryNotExecutable) ==
+           GuestEntryStatus::EntryNotExecutable);
+    assert(map_guest_boundary_status(GuestBoundaryStatus::ThreadNotRunnable) ==
+           GuestEntryStatus::InvalidThreadState);
     return 0;
 }
