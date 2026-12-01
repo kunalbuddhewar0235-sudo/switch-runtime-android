@@ -192,6 +192,7 @@ class MainActivity : Activity() {
         page.addView(actionButton("←  GAME DETAILS") { selectedGameUri = uri; showPage(PAGE_LIBRARY) })
         page.addView(label(game.optString("name", "Game"), 22, WHITE, true))
         page.addView(label("GAME SESSION · LANDSCAPE · SENSOR ROTATION", 10, ACCENT, true))
+        SnLog.info("game_session_opened", "sensor landscape requested")
         val controllerCard = card()
         controllerCard.addView(label("TOUCH CONTROLLER", 11, ACCENT, true))
         controllerCard.addView(label("Eden-inspired layout · multi-touch buttons and analog area", 12, MUTED))
