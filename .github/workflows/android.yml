@@ -1,41 +1,36 @@
-name: Android build
+name: SN Android validation
+
 on:
-  push:
-    branches: [ main ]
   pull_request:
+    paths:
+      - "app/**"
+      - "tests/**"
+      - "gradle/**"
+      - "build.gradle*"
+      - "settings.gradle*"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: sn-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  validate-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-      - name: Test native memory ledger
-        run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/memory_ledger_test.cpp app/src/main/cpp/memory_ledger.cpp -o memory-ledger-test
-          ./memory-ledger-test
-          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_memory_test.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o guest-memory-test
-          ./guest-memory-test
-          g++ -std=c++20 -Wall -Wextra -Werror tests/elf_image_test.cpp app/src/main/cpp/elf_image.cpp -o elf-image-test
-          ./elf-image-test
-          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/elf_loader_test.cpp app/src/main/cpp/elf_loader.cpp app/src/main/cpp/elf_image.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o elf-loader-test
-          ./elf-loader-test
-          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/elf_relocation_test.cpp app/src/main/cpp/elf_loader.cpp app/src/main/cpp/elf_image.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o elf-relocation-test
-          ./elf-relocation-test
-          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_tls_test.cpp app/src/main/cpp/guest_tls.cpp app/src/main/cpp/memory_ledger.cpp -o guest-tls-test
-          ./guest-tls-test
-          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/guest_thread_test.cpp app/src/main/cpp/guest_thread.cpp app/src/main/cpp/guest_stack.cpp app/src/main/cpp/guest_tls.cpp app/src/main/cpp/guest_tls_mapping.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o guest-thread-test
-          ./guest-thread-test
-          g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/switch_module_test.cpp app/src/main/cpp/switch_module.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp -o switch-module-test
-          ./switch-module-test
+          java-version: "17"
+      - name: Run consolidated native tests
+        run: bash tests/run-native-tests.sh
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -43,12 +38,12 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - name: Build debug APK
+          gradle-version: "8.9"
+      - name: Build SN debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - name: Upload APK
+      - name: Upload SN debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: switch-runtime-debug-apk
+          name: sn-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
