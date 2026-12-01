@@ -107,45 +107,7 @@ class SnKeyVault(context: Context) {
         }
     }
 
-    private fun validate(bytes: ByteArray, kind: Kind): Int {
-        require(bytes.isNotEmpty()) { "Selected file is empty" }
-        val text = decodeText(bytes)
-        require(!text.contains('\u0000')) { "Unsupported key file encoding" }
-        val entries = LinkedHashMap<String, String>()
-        text.lineSequence().forEachIndexed { index, raw ->
-            var line = raw.trim().removePrefix("\uFEFF").trim()
-            if (line.isEmpty() || line.startsWith("#") || line.startsWith(";") || line.startsWith("//")) return@forEachIndexed
-            line = line.substringBefore("#").substringBefore(";").substringBefore("//").trim()
-            val split = line.indexOf('=')
-            require(split > 0) { "Line ${index + 1}: expected name=hex format" }
-            val name = line.substring(0, split).trim()
-            val rawValue = line.substring(split + 1).trim()
-            val withoutPrefix = if (rawValue.startsWith("0x", true)) rawValue.substring(2) else rawValue
-            // Permit visual grouping/wrapping from text editors, but never non-hex data.
-            val value = withoutPrefix.filterNot { it.isWhitespace() }
-            require(name.matches(Regex("[A-Za-z0-9_./-]{2,128}"))) { "Line ${index + 1}: invalid key name" }
-            require(value.length in 32..512 && value.length % 2 == 0 && value.matches(Regex("[0-9a-fA-F]+"))) {
-                "Line ${index + 1}: invalid hexadecimal value; normalized length is ${value.length} characters (expected 32–512 and even)"
-            }
-            require(entries.put(name.lowercase(), value) == null) { "Line ${index + 1}: duplicate key name" }
-        }
-        require(entries.isNotEmpty()) { "No valid name=hex entries found. Confirm this is a text prod.keys file, not a ZIP or firmware file." }
-        require(kind == Kind.PROD || kind == Kind.TITLE)
-        return entries.size
-    }
-
-    private fun decodeText(bytes: ByteArray): String {
-        // Accept common text encodings used by file managers/editors.
-        return when {
-            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
-                String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
-            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
-                String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
-            bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
-                String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
-            else -> bytes.toString(Charsets.UTF_8)
-        }
-    }
+    private fun validate(bytes: ByteArray, kind: Kind): Int = SnKeyParser.validate(bytes, kind == Kind.TITLE)
 
     private fun encrypt(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
