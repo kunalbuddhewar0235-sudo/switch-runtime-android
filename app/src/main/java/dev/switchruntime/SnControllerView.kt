@@ -81,7 +81,8 @@ class SnControllerView @JvmOverloads constructor(
     }
 
     private fun circleButton(c:Canvas,x:Float,y:Float,r:Float,label:String) {
-        paint.color=if(label in active) Color.argb(235,35,145,215) else Color.argb(175,40,57,76)
+        val pressed = when (label) { "+" -> "PLUS" in active; "−" -> "MINUS" in active; else -> label in active }
+        paint.color=if(pressed) Color.argb(235,35,145,215) else Color.argb(175,40,57,76)
         c.drawCircle(x,y,r,paint)
         paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(1.5f)
         paint.color=Color.argb(220,175,210,235); c.drawCircle(x,y,r,paint); paint.style=Paint.Style.FILL
