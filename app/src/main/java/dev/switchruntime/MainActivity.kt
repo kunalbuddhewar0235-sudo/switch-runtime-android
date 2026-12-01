@@ -262,6 +262,12 @@ class MainActivity : Activity() {
                 (visibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) != 0
             if (currentPage == PAGE_SESSION && !hidden) window.decorView.post { enterImmersiveSession() }
         }
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let { controller ->
+                controller.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.navigationBars())
+            }
+        }
     }
 
     private fun leaveImmersiveSession() {
@@ -269,6 +275,11 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && currentPage == PAGE_SESSION) window.decorView.post { enterImmersiveSession() }
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -286,7 +297,7 @@ class MainActivity : Activity() {
                         val dy = event.y - edgeSwipeStartY
                         if (kotlin.math.abs(dx) > dp(64) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
                             edgeSwipeStartX = Float.NaN
-                            showSessionMenu()
+                            showSessionMenu(start < resources.displayMetrics.widthPixels / 2f)
                             return true
                         }
                     }
@@ -298,7 +309,7 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(event)
     }
 
-    private fun showSessionMenu() {
+    private fun showSessionMenu(fromLeftEdge: Boolean = true) {
         if (currentPage != PAGE_SESSION) return
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -313,10 +324,11 @@ class MainActivity : Activity() {
             showPage(PAGE_SESSION)
         })
         panel.addView(actionButton("SETTINGS") { showSessionSettings() })
-        panel.addView(actionButton("SAVE SESSION SETTINGS") {
+        panel.addView(actionButton("SAVE SETTINGS") {
             saveSessionSettings()
             Toast.makeText(this, "Session settings saved", Toast.LENGTH_SHORT).show()
         })
+        panel.addView(actionButton("SAVE STATE · NOT AVAILABLE", enabled = false) { })
         panel.addView(actionButton("EXIT SESSION") {
             AlertDialog.Builder(this).setTitle("Exit session?")
                 .setMessage("Return to game details? The current session is only a controller preview; save-state capture is not available until guest execution exists.")
@@ -328,8 +340,19 @@ class MainActivity : Activity() {
                     showPage(PAGE_LIBRARY)
                 }.show()
         })
-        AlertDialog.Builder(this).setTitle("SN · Session menu").setView(panel)
-            .setNegativeButton("Close", null).show()
+        val drawer = android.app.Dialog(this)
+        drawer.setContentView(panel)
+        drawer.window?.let { w ->
+            w.setBackgroundDrawableResource(android.R.color.transparent)
+            w.setLayout((resources.displayMetrics.widthPixels * 0.82f).toInt(), -1)
+            w.setGravity(if (fromLeftEdge) Gravity.LEFT or Gravity.CENTER_VERTICAL else Gravity.RIGHT or Gravity.CENTER_VERTICAL)
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val params = w.attributes
+            params.dimAmount = 0.45f
+            w.attributes = params
+        }
+        drawer.show()
+        drawer.window?.setLayout((resources.displayMetrics.widthPixels * 0.82f).toInt(), -1)
     }
 
     private fun showSessionSettings() {
@@ -603,7 +626,17 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 SnLog.error("key_import_failed", error)
-                postUi { Toast.makeText(this, "Key import failed: " + error.message, Toast.LENGTH_LONG).show() }
+                val safeMessage = when (error) {
+                    is SnKeyVault.ImportFailure -> error.message
+                    else -> "[FILE_ACCESS] Could not read selected document (" + error.javaClass.simpleName + ")."
+                } ?: "[UNKNOWN] Import failed."
+                postUi {
+                    AlertDialog.Builder(this)
+                        .setTitle("Prod.keys import failed")
+                        .setMessage(safeMessage + "\n\nNo key contents were logged. Send this error text for diagnosis.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
             } finally {
                 bytes?.fill(0)
             }
