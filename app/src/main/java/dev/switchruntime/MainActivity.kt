@@ -592,6 +592,7 @@ class MainActivity : Activity() {
         panel.addView(label("SN  /  QUICK PANEL", 11, ACCENT, true))
         panel.addView(label("Quick access", 20, WHITE, true))
         panel.addView(label("Swipe from either edge to open this panel.", 11, MUTED))
+        val quickDialog = android.app.Dialog(this)
         fun entry(title: String, target: String) {
             panel.addView(actionButton(title) {
                 quickDialog.dismiss()
@@ -599,7 +600,6 @@ class MainActivity : Activity() {
                 showPage(target)
             })
         }
-        val quickDialog = android.app.Dialog(this)
         entry("HOME  ·  GAME LIBRARY", PAGE_LIBRARY)
         entry("RUNTIME MANAGER", PAGE_RUNTIMES)
         entry("DEVICE DIAGNOSTICS", PAGE_DEVICE)
