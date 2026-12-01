@@ -19,6 +19,9 @@ import javax.crypto.spec.GCMParameterSpec
  * Plaintext is validated in memory only and is never written to disk or logged.
  */
 class SnKeyVault(context: Context) {
+    class ImportFailure(val stage: String, message: String, cause: Throwable? = null) :
+        Exception("[" + stage + "] " + message, cause)
+
     enum class Kind(val fileName: String, val label: String) {
         PROD("prod.keys.enc", "Prod.keys"),
         TITLE("title.keys.enc", "Title.keys")
@@ -26,13 +29,23 @@ class SnKeyVault(context: Context) {
 
     data class Status(val present: Boolean, val valid: Boolean, val entries: Int)
 
-    private val root = File(context.filesDir, "key-vault").apply { mkdirs() }
+    private val root = File(context.filesDir, "key-vault")
+
+    private fun ensureVaultDirectory() {
+        if (!root.isDirectory && !root.mkdirs()) throw ImportFailure("STORAGE", "SN cannot create its private key-vault directory.")
+        if (!root.canWrite()) throw ImportFailure("STORAGE", "SN private key-vault directory is not writable.")
+    }
 
     @Synchronized
     fun import(kind: Kind, bytes: ByteArray): Status {
-        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES) { "Key file is empty or exceeds 2 MiB" }
-        val parsed = validate(bytes, kind)
-        val encrypted = encrypt(bytes)
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) throw ImportFailure("FILE", "Selected file is empty or exceeds 2 MiB.")
+        ensureVaultDirectory()
+        val parsed = try { validate(bytes, kind) } catch (error: Exception) {
+            throw ImportFailure("FORMAT", error.message ?: "Key text format is invalid.", error)
+        }
+        val encrypted = try { encrypt(bytes) } catch (error: Exception) {
+            throw ImportFailure("KEYSTORE", "Android Keystore encryption failed (" + error.javaClass.simpleName + ").", error)
+        }
         val target = File(root, kind.fileName)
         val temporary = File(root, ".${kind.fileName}.${System.nanoTime()}.tmp")
         val backup = File(root, ".${kind.fileName}.bak")
@@ -52,6 +65,10 @@ class SnKeyVault(context: Context) {
                 error("Could not save encrypted key file. Check app storage space.")
             }
             backup.delete()
+        } catch (error: ImportFailure) {
+            throw error
+        } catch (error: Exception) {
+            throw ImportFailure("STORAGE", "Could not save the encrypted key file (" + error.javaClass.simpleName + ").", error)
         } finally {
             temporary.delete()
             encrypted.fill(0)
@@ -98,7 +115,7 @@ class SnKeyVault(context: Context) {
         text.lineSequence().forEachIndexed { index, raw ->
             var line = raw.trim().removePrefix("\uFEFF").trim()
             if (line.isEmpty() || line.startsWith("#") || line.startsWith(";") || line.startsWith("//")) return@forEachIndexed
-            line = line.substringBefore(" #").substringBefore(" ;").substringBefore(" //").trim()
+            line = line.substringBefore("#").substringBefore(";").substringBefore("//").trim()
             val split = line.indexOf('=')
             require(split > 0) { "Line ${index + 1}: expected name=hex format" }
             val name = line.substring(0, split).trim()
