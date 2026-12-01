@@ -636,7 +636,7 @@ class MainActivity : Activity() {
                 } ?: "[UNKNOWN] Import failed."
                 postUi {
                     AlertDialog.Builder(this)
-                        .setTitle("Prod.keys import failed")
+                        .setTitle(kind.label + " import failed")
                         .setMessage(safeMessage + "\n\nNo key contents were logged. Send this error text for diagnosis.")
                         .setPositiveButton("OK", null)
                         .show()
