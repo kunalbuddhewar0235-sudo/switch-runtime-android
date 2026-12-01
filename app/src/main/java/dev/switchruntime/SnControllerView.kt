@@ -2,142 +2,169 @@ package dev.switchruntime
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.hypot
 import kotlin.math.min
 
-/**
- * SN's touch controller surface.
- *
- * This provides an Eden-inspired layout and multi-touch visual state. It is
- * intentionally not wired to guest input until the runtime input bridge exists.
- */
+/** Eden-inspired, translucent dual-stick controller overlay for SN. */
 class SnControllerView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
-    var onInputChanged: ((String) -> Unit)? = null
+    data class TouchState(
+        val buttons: Set<String>,
+        val leftX: Float, val leftY: Float,
+        val rightX: Float, val rightY: Float
+    )
+
+    var onStateChanged: ((TouchState) -> Unit)? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val active = linkedSetOf<String>()
-    private var stickX = 0f
-    private var stickY = 0f
-    private var stickActive = false
-    private var rightStickX = 0f
-    private var rightStickY = 0f
-    private var rightStickActive = false
+    private var lx = 0f; private var ly = 0f
+    private var rx = 0f; private var ry = 0f
+    private var leftPressed = false; private var rightPressed = false
 
-    init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+    init { isClickable = true }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val unit = min(width, height).toFloat()
-        val r = unit * 0.105f
-        val leftX = width * 0.19f
-        val centerY = height * 0.69f
-        drawStick(canvas, leftX, centerY, r, stickX, stickY, stickActive, "L")
-        drawStick(canvas, width * 0.79f, height * 0.88f, r * 0.78f, rightStickX, rightStickY, rightStickActive, "R")
-        drawButton(canvas, width * 0.81f, centerY - r * 0.85f, r * 0.58f, "X")
-        drawButton(canvas, width * 0.91f, centerY, r * 0.58f, "A")
-        drawButton(canvas, width * 0.81f, centerY + r * 0.85f, r * 0.58f, "B")
-        drawButton(canvas, width * 0.71f, centerY, r * 0.58f, "Y")
-        drawButton(canvas, width * 0.5f, height * 0.88f, r * 0.48f, "＋")
-        drawButton(canvas, width * 0.5f, height * 0.56f, r * 0.48f, "−")
-        drawButton(canvas, width * 0.12f, height * 0.22f, r * 0.45f, "L")
-        drawButton(canvas, width * 0.26f, height * 0.22f, r * 0.45f, "ZL")
-        drawButton(canvas, width * 0.74f, height * 0.22f, r * 0.45f, "ZR")
-        drawButton(canvas, width * 0.88f, height * 0.22f, r * 0.45f, "R")
-        drawDpad(canvas, width * 0.19f, centerY + r * 1.95f, r * 0.48f)
-        paint.color = Color.argb(155, 225, 235, 245)
-        paint.textSize = r * 0.25f
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        canvas.drawText("SN TOUCH CONTROLS · INPUT BRIDGE NOT CONNECTED", width * 0.08f, height * 0.97f, paint)
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        val w = width.toFloat(); val h = height.toFloat()
+        val unit = min(w, h)
+        // soft translucent controller deck
+        paint.color = Color.argb(78, 9, 17, 28)
+        c.drawRoundRect(w*.025f,h*.045f,w*.975f,h*.94f,unit*.09f,unit*.09f,paint)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.2f)
+        paint.color = Color.argb(95,160,195,225)
+        c.drawRoundRect(w*.025f,h*.045f,w*.975f,h*.94f,unit*.09f,unit*.09f,paint)
+        paint.style = Paint.Style.FILL
+
+        // Shoulder / trigger row
+        pill(c,w*.07f,h*.08f,w*.24f,h*.22f,"L","ZL")
+        pill(c,w*.76f,h*.08f,w*.93f,h*.22f,"R","ZR")
+        circleButton(c,w*.43f,h*.16f,unit*.045f,"−")
+        circleButton(c,w*.57f,h*.16f,unit*.045f,"+")
+
+        // D-pad and left stick
+        dpad(c,w*.19f,h*.48f,unit*.115f)
+        stick(c,w*.20f,h*.78f,unit*.105f,lx,ly,leftPressed,"L")
+        // ABXY diamond
+        circleButton(c,w*.82f,h*.38f,unit*.066f,"X")
+        circleButton(c,w*.90f,h*.52f,unit*.066f,"A")
+        circleButton(c,w*.82f,h*.66f,unit*.066f,"B")
+        circleButton(c,w*.74f,h*.52f,unit*.066f,"Y")
+        // right stick below face buttons
+        stick(c,w*.80f,h*.82f,unit*.085f,rx,ry,rightPressed,"R")
+        paint.color=Color.argb(155,220,232,245)
+        paint.textSize=unit*.027f
+        paint.typeface=Typeface.create(Typeface.DEFAULT,Typeface.NORMAL)
+        paint.textAlign=Paint.Align.CENTER
+        c.drawText("SN  •  TOUCH CONTROLLER",w*.5f,h*.92f,paint)
+        paint.textAlign=Paint.Align.LEFT
     }
 
-    private fun drawStick(c: Canvas, x: Float, y: Float, r: Float, dx: Float, dy: Float, pressed: Boolean, text: String) {
-        paint.color = Color.argb(105, 100, 125, 150); c.drawCircle(x, y, r, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f
-        paint.color = Color.argb(190, 150, 190, 220); c.drawCircle(x, y, r, paint); paint.style = Paint.Style.FILL
-        paint.color = if (pressed) Color.rgb(83, 190, 255) else Color.argb(220, 205, 220, 235)
-        c.drawCircle(x + dx, y + dy, r * 0.48f, paint)
-        drawText(c, text, x, y + r * 1.55f, r * 0.3f)
+    private fun pill(c:Canvas,l:Float,t:Float,r:Float,b:Float,a:String,z:String) {
+        roundKey(c,l,t,r,b,a, a in active)
+        roundKey(c,l,t+(b-t)*.52f,r,b+(b-t)*.52f,z,z in active)
     }
 
-    private fun drawButton(c: Canvas, x: Float, y: Float, r: Float, text: String) {
-        paint.color = if (text in active) Color.rgb(40, 145, 205) else Color.argb(145, 40, 54, 70)
-        c.drawCircle(x, y, r, paint)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2f
-        paint.color = Color.argb(210, 170, 205, 230); c.drawCircle(x, y, r, paint); paint.style = Paint.Style.FILL
-        drawText(c, text, x, y + r * 0.32f, r * 0.72f)
+    private fun roundKey(c:Canvas,l:Float,t:Float,r:Float,b:Float,label:String,down:Boolean) {
+        paint.color=if(down) Color.argb(225,35,145,215) else Color.argb(145,42,58,76)
+        c.drawRoundRect(l,t,r,b,dp(9f),dp(9f),paint)
+        paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(1f)
+        paint.color=Color.argb(190,150,190,220); c.drawRoundRect(l,t,r,b,dp(9f),dp(9f),paint)
+        paint.style=Paint.Style.FILL
+        drawLabel(c,label,(l+r)/2,(t+b)/2+dp(4f),dp(12f))
     }
 
-    private fun drawDpad(c: Canvas, x: Float, y: Float, r: Float) {
-        listOf("UP" to Pair(x, y-r), "DOWN" to Pair(x, y+r), "LEFT" to Pair(x-r, y), "RIGHT" to Pair(x+r, y)).forEach { (key, p) ->
-            paint.color = if (key in active) Color.rgb(40,145,205) else Color.argb(155,45,60,76)
-            c.drawRoundRect(p.first-r*0.42f,p.second-r*0.42f,p.first+r*0.42f,p.second+r*0.42f,r*0.18f,r*0.18f,paint)
+    private fun circleButton(c:Canvas,x:Float,y:Float,r:Float,label:String) {
+        paint.color=if(label in active) Color.argb(235,35,145,215) else Color.argb(175,40,57,76)
+        c.drawCircle(x,y,r,paint)
+        paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(1.5f)
+        paint.color=Color.argb(220,175,210,235); c.drawCircle(x,y,r,paint); paint.style=Paint.Style.FILL
+        drawLabel(c,label,x,y+dp(4f),r*.92f)
+    }
+
+    private fun dpad(c:Canvas,x:Float,y:Float,r:Float) {
+        val keys=listOf("UP" to Pair(x,y-r*.65f),"DOWN" to Pair(x,y+r*.65f),
+            "LEFT" to Pair(x-r*.65f,y),"RIGHT" to Pair(x+r*.65f,y))
+        keys.forEach { (key,p) ->
+            paint.color=if(key in active) Color.rgb(42,145,210) else Color.argb(180,48,65,84)
+            c.drawRoundRect(p.first-r*.42f,p.second-r*.42f,p.first+r*.42f,p.second+r*.42f,r*.2f,r*.2f,paint)
+            paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(1f)
+            paint.color=Color.argb(165,155,190,218)
+            c.drawRoundRect(p.first-r*.42f,p.second-r*.42f,p.first+r*.42f,p.second+r*.42f,r*.2f,r*.2f,paint)
+            paint.style=Paint.Style.FILL
         }
+        paint.color=Color.argb(170,35,48,64); c.drawCircle(x,y,r*.35f,paint)
     }
 
-    private fun drawText(c: Canvas, value: String, x: Float, y: Float, size: Float) {
-        paint.color = Color.WHITE; paint.textSize = size; paint.typeface = Typeface.DEFAULT_BOLD
-        paint.textAlign = Paint.Align.CENTER; c.drawText(value, x, y, paint); paint.textAlign = Paint.Align.LEFT
+    private fun stick(c:Canvas,x:Float,y:Float,r:Float,dx:Float,dy:Float,down:Boolean,label:String) {
+        paint.color=Color.argb(90,100,130,160); c.drawCircle(x,y,r,paint)
+        paint.style=Paint.Style.STROKE; paint.strokeWidth=dp(2f)
+        paint.color=Color.argb(190,165,205,232); c.drawCircle(x,y,r,paint)
+        paint.style=Paint.Style.FILL
+        paint.color=if(down) Color.rgb(85,190,245) else Color.argb(235,205,222,238)
+        c.drawCircle(x+dx*r,y+dy*r,r*.48f,paint)
+        drawLabel(c,label,x,y+r+dp(13f),dp(10f))
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        val names = linkedSetOf<String>()
-        var sx = stickX; var sy = stickY; var left = false
-        var rsx = rightStickX; var rsy = rightStickY; var right = false
-        for (i in 0 until event.pointerCount) {
-            val x = event.getX(i); val y = event.getY(i)
-            val nx = x / width.coerceAtLeast(1); val ny = y / height.coerceAtLeast(1)
-            if (nx < 0.34f && ny > 0.78f) {
-                when {
-                    nx < 0.13f -> names.add("LEFT")
-                    nx > 0.25f -> names.add("RIGHT")
-                    else -> names.add("DOWN")
+    private fun drawLabel(c:Canvas,s:String,x:Float,y:Float,size:Float) {
+        paint.color=Color.WHITE; paint.textSize=size; paint.typeface=Typeface.DEFAULT_BOLD
+        paint.textAlign=Paint.Align.CENTER; c.drawText(s,x,y,paint); paint.textAlign=Paint.Align.LEFT
+    }
+
+    override fun onTouchEvent(e:MotionEvent):Boolean {
+        if(e.actionMasked==MotionEvent.ACTION_CANCEL) {
+            active.clear(); lx=0f;ly=0f;rx=0f;ry=0f;leftPressed=false;rightPressed=false
+            dispatch(); invalidate(); return true
+        }
+        val next=linkedSetOf<String>()
+        var nlx=0f;var nly=0f;var nrx=0f;var nry=0f
+        var lp=false;var rp=false
+        val w=width.toFloat().coerceAtLeast(1f); val h=height.toFloat().coerceAtLeast(1f)
+        for(i in 0 until e.pointerCount) {
+            val x=e.getX(i)/w; val y=e.getY(i)/h
+            when {
+                y<.28f && x<.34f -> { if(x<.19f) next.add("L") else next.add("ZL") }
+                y<.28f && x>.66f -> { if(x>.84f) next.add("R") else next.add("ZR") }
+                y<.24f && x in .37f.. .63f -> next.add(if(x<.5f) "MINUS" else "PLUS")
+                x<.37f && y in .30f.. .65f -> {
+                    val dx=x-.19f; val dy=y-.48f
+                    if(kotlin.math.abs(dx)>kotlin.math.abs(dy)) next.add(if(dx<0) "LEFT" else "RIGHT")
+                    else next.add(if(dy<0) "UP" else "DOWN")
                 }
-            } else if (nx in 0.61f..0.97f && ny > 0.78f) {
-                right = true
-                val cx = width * 0.79f; val cy = height * 0.88f
-                val radius = min(width, height) * 0.082f
-                rsx = (x-cx).coerceIn(-radius, radius); rsy = (y-cy).coerceIn(-radius, radius)
-            } else if (nx < 0.39f && ny > 0.38f) {
-                left = true
-                val cx = width * 0.19f; val cy = height * 0.69f
-                val radius = min(width, height) * 0.105f
-                sx = (x-cx).coerceIn(-radius, radius); sy = (y-cy).coerceIn(-radius, radius)
-                if (ny > 0.82f) {
-                    if (ny < 0.9f) names.add("DOWN") else names.add("DOWN")
+                x<.38f && y>.64f -> {
+                    lp=true
+                    val dx=(x-.20f)/.105f; val dy=(y-.78f)/.105f
+                    val mag=hypot(dx,dy).coerceAtLeast(1f)
+                    nlx=(dx/mag).coerceIn(-1f,1f); nly=(dy/mag).coerceIn(-1f,1f)
                 }
-            } else {
-                val name = when {
-                    nx > 0.66f && ny in 0.43f..0.84f -> when {
-                        ny < 0.57f -> "X"
-                        nx > 0.85f && ny < 0.72f -> "A"
-                        ny > 0.72f -> "B"
-                        else -> "Y"
-                    }
-                    ny < 0.32f && nx < 0.4f -> if (nx < 0.19f) "L" else "ZL"
-                    ny < 0.32f && nx > 0.6f -> if (nx > 0.82f) "R" else "ZR"
-                    ny > 0.82f && nx in 0.4f..0.6f -> "PLUS"
-                    ny in 0.4f..0.68f && nx in 0.08f..0.3f -> when {
-                        ny < 0.55f -> "UP"
-                        nx < 0.16f -> "LEFT"
-                        nx > 0.23f -> "RIGHT"
-                        else -> "DOWN"
-                    }
-                    else -> null
+                x>.68f && y in .27f.. .73f -> {
+                    val dx=x-.82f; val dy=y-.52f
+                    if(hypot(dx,dy)<.105f) next.add("X")
+                    else if(hypot(x-.90f,y-.52f)<.105f) next.add("A")
+                    else if(hypot(x-.82f,y-.66f)<.105f) next.add("B")
+                    else if(hypot(x-.74f,y-.52f)<.105f) next.add("Y")
+                    else next.add(if(dx>0) "A" else "Y")
                 }
-                if (name != null) names.add(name)
+                x>.62f && y>.70f -> {
+                    rp=true
+                    val dx=(x-.80f)/.085f; val dy=(y-.82f)/.085f
+                    val mag=hypot(dx,dy).coerceAtLeast(1f)
+                    nrx=(dx/mag).coerceIn(-1f,1f); nry=(dy/mag).coerceIn(-1f,1f)
+                }
             }
         }
-        active.clear(); active.addAll(names)
-        stickX = sx; stickY = sy; stickActive = left
-        rightStickX = rsx; rightStickY = rsy; rightStickActive = right
-        onInputChanged?.invoke((active + (if (left) setOf("LEFT_STICK") else emptySet()) + (if (right) setOf("RIGHT_STICK") else emptySet())).joinToString(", ").ifEmpty { "No buttons pressed" })
-        invalidate()
+        active.clear();active.addAll(next)
+        lx=nlx;ly=nly;rx=nrx;ry=nry;leftPressed=lp;rightPressed=rp
+        dispatch();invalidate()
         return true
     }
+
+    private fun dispatch() { onStateChanged?.invoke(TouchState(active.toSet(),lx,ly,rx,ry)) }
+    private fun dp(v:Float)=v*resources.displayMetrics.density
 }
