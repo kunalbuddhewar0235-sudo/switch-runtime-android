@@ -18,6 +18,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Test native CPU backend router
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -Iapp/src/main/cpp tests/cpu_engine_test.cpp app/src/main/cpp/cpu_engine.cpp -o cpu-engine-test
+          ./cpu-engine-test
       - name: Test native memory ledger
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pthread tests/memory_ledger_test.cpp app/src/main/cpp/memory_ledger.cpp -o memory-ledger-test

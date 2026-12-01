@@ -2,6 +2,7 @@
 #include "memory_ledger.hpp"
 #include "guest_memory.hpp"
 #include "native_abi.hpp"
+#include "cpu_engine.hpp"
 #include "vulkan_backend.hpp"
 
 #include <string>
@@ -47,8 +48,8 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
-    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, and AArch64 RELATIVE RELA relocations and zero-filled TLS template preparation: implemented. Per-thread TLS block allocation, guest TPIDR setup, symbol-based relocations, syscall bridges, and guest entry execution: not yet enabled.";
-    return env->NewStringUTF(status);
+    const std::string status = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, and zero-filled TLS template preparation: implemented. Per-thread guest TLS and guest entry execution remain disabled. " + switchruntime::cpu_engine_status();
+    return env->NewStringUTF(status.c_str());
 }
 
 
