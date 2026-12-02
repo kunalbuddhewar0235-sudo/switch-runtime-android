@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private lateinit var shellNav: LinearLayout
     private lateinit var shellScroll: ScrollView
     private var libraryFilter = FILTER_ALL
+    private var libraryQuery = ""
     private val io = Executors.newSingleThreadExecutor()
     private val destroyed = AtomicBoolean(false)
     private var currentPage = PAGE_LIBRARY
@@ -152,6 +153,8 @@ class MainActivity : Activity() {
             PAGE_LIBRARY -> if (selectedGameUri == null) renderLibrary() else renderGameDetails(selectedGameUri!!)
             PAGE_HOME -> renderLibrary()
             PAGE_HOME_BREW -> renderHomebrew()
+            PAGE_UPDATES -> renderLinkedContent(CONTENT_UPDATE)
+            PAGE_DLC -> renderLinkedContent(CONTENT_DLC)
             PAGE_RUNTIMES -> renderRuntimes()
             PAGE_DEVICE -> renderDevice()
             PAGE_KEYS -> renderKeyManager()
@@ -322,7 +325,11 @@ class MainActivity : Activity() {
         page.addView(label("HOME  /  GAME LIBRARY", 11, ACCENT, true))
         page.addView(label("Your games", 28, WHITE, true))
         page.addView(label("Your collection, ready when the runtime is.", 13, MUTED))
-        page.addView(space(14))
+        val libraryActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        libraryActions.addView(actionButton("⌕  SEARCH") { showLibrarySearch() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        libraryActions.addView(actionButton("▤  BROWSE FILES") { chooseGameFile() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+        page.addView(libraryActions)
+        page.addView(space(8))
         val hero = card().apply {
             setPadding(dp(20), dp(20), dp(20), dp(18))
             background = roundedPanel(Color.rgb(28, 37, 50), dp(18))
@@ -347,18 +354,22 @@ class MainActivity : Activity() {
             showPage(PAGE_HOME_BREW)
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(5) })
         page.addView(label("FOLDERS", 10, ACCENT, true)); page.addView(folders)
-        val visibleGames = orderedGames.filter { item -> when (libraryFilter) {
-            FILTER_GAMES -> item.optString("format").lowercase() != "nro"
-            FILTER_HOME_BREW -> item.optString("format").lowercase() == "nro"
-            else -> true
-        } }
+        val visibleGames = orderedGames.filter { item ->
+            val format = item.optString("format").lowercase()
+            val categoryMatch = when (libraryFilter) {
+                FILTER_GAMES -> format != "nro"
+                FILTER_HOME_BREW -> format == "nro"
+                else -> true
+            }
+            categoryMatch && (libraryQuery.isBlank() || item.optString("name").contains(libraryQuery, true) || format.contains(libraryQuery, true))
+        }
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(8))
         }
         heading.addView(label(if (libraryFilter == FILTER_GAMES) "GAMES" else "ALL GAMES", 11, WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(label("${visibleGames.size} IN VIEW", 10, MUTED, true))
+        heading.addView(label(if (libraryQuery.isBlank()) "${visibleGames.size} IN VIEW" else "${visibleGames.size} RESULTS", 10, MUTED, true))
         page.addView(heading)
 
         if (visibleGames.isEmpty()) {
@@ -640,11 +651,58 @@ class MainActivity : Activity() {
         panel.addView(label("SN  /  NAVIGATION", 11, ACCENT, true)); panel.addView(label("Explore", 21, WHITE, true))
         val drawer = android.app.Dialog(this)
         fun destination(title: String, target: String) { panel.addView(actionButton(title) { selectedGameUri = null; if (target == PAGE_LIBRARY) libraryFilter = FILTER_ALL; drawer.dismiss(); showPage(target) }) }
-        destination("⌂  HOME", PAGE_HOME); destination("▦  GAMES", PAGE_LIBRARY); destination("◇  HOMEBREW", PAGE_HOME_BREW); destination("⚙  RUNTIME", PAGE_RUNTIMES); destination("⚙  SETTINGS", PAGE_SETTINGS)
+        destination("⌂  HOME", PAGE_HOME)
+        panel.addView(actionButton("▤  BROWSE FILES") { drawer.dismiss(); chooseGameFile() })
+        destination("▦  ALL GAMES", PAGE_LIBRARY)
+        destination("◇  HOMEBREW", PAGE_HOME_BREW)
+        destination("↻  UPDATES", PAGE_UPDATES)
+        destination("＋  DLC", PAGE_DLC)
+        destination("⚙  RUNTIME", PAGE_RUNTIMES)
+        destination("⚙  SETTINGS", PAGE_SETTINGS)
         panel.addView(actionButton("CLOSE") { drawer.dismiss() })
         drawer.setContentView(panel)
         drawer.window?.let { w -> w.setBackgroundDrawableResource(android.R.color.transparent); w.setLayout((resources.displayMetrics.widthPixels * 0.78f).toInt(), -1); w.setGravity(Gravity.LEFT or Gravity.CENTER_VERTICAL); w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); val p = w.attributes; p.dimAmount = 0.4f; w.attributes = p }
         drawer.show(); drawer.window?.setLayout((resources.displayMetrics.widthPixels * 0.78f).toInt(), -1)
+    }
+
+    private fun showLibrarySearch() {
+        val field = android.widget.EditText(this).apply { hint = "Game title or file type"; setSingleLine(true); setText(libraryQuery); setSelection(text.length) }
+        AlertDialog.Builder(this).setTitle("Search library").setView(field)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Clear") { _, _ -> libraryQuery = ""; showPage(PAGE_LIBRARY) }
+            .setPositiveButton("Search") { _, _ -> libraryQuery = field.text.toString().trim(); showPage(PAGE_LIBRARY) }
+            .show()
+    }
+
+    private fun renderLinkedContent(kind: String) {
+        val heading = if (kind == CONTENT_UPDATE) "Updates" else "DLC"
+        page.addView(label("LIBRARY  /  " + heading.uppercase(), 11, ACCENT, true))
+        page.addView(label(heading, 27, WHITE, true))
+        page.addView(label("Content references linked to titles in your library.", 13, MUTED))
+        val games = loadGames()
+        var count = 0
+        for (i in 0 until games.length()) {
+            val game = games.optJSONObject(i) ?: continue
+            val gameUri = game.optString("uri")
+            val records = loadContentFiles(gameUri, kind)
+            for (j in 0 until records.length()) {
+                val record = records.optJSONObject(j) ?: continue
+                count++
+                val item = card()
+                item.addView(label(record.optString("name", "Content file"), 14, WHITE, true))
+                item.addView(label("TITLE  ·  " + game.optString("name", "Unknown title"), 11, ACCENT, true))
+                item.addView(label(if (canRead(Uri.parse(record.optString("uri")))) "Source available" else "Source unavailable", 11, MUTED))
+                item.addView(actionButton("OPEN LINKED TITLE") { selectedGameUri = gameUri; showPage(PAGE_LIBRARY) })
+                page.addView(item)
+            }
+        }
+        if (count == 0) {
+            val empty = card()
+            empty.addView(label("No " + heading + " linked yet", 16, WHITE, true))
+            empty.addView(label("Open a title in Games and attach its " + heading + " file from the title details screen.", 12, MUTED))
+            page.addView(empty)
+        }
+        page.addView(label(count.toString() + " linked file reference(s). SN does not install or apply these files yet.", 11, MUTED))
     }
 
     private fun renderHomebrew() {
@@ -1247,6 +1305,8 @@ class MainActivity : Activity() {
     companion object {
         private const val PAGE_HOME = "home"
         private const val PAGE_HOME_BREW = "homebrew"
+        private const val PAGE_UPDATES = "updates"
+        private const val PAGE_DLC = "dlc"
         private const val FILTER_ALL = "all"
         private const val FILTER_GAMES = "games"
         private const val FILTER_HOME_BREW = "homebrew"
