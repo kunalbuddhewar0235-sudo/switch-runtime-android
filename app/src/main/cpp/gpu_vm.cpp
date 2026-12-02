@@ -94,7 +94,7 @@ GpuVmResult GpuVmAddressSpace::unmap(std::uint64_t gpu_address) {
         });
     next->mappings.erase(erase_it);
     next->generation = current->generation + 1;
-    snapshot_.store(std::const_pointer_cast<const Snapshot>(next),
+    snapshot_.store(std::static_pointer_cast<const Snapshot>(next),
                     std::memory_order_release);
     return {GpuVmStatus::Success};
 }
