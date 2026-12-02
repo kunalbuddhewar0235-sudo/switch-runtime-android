@@ -13,7 +13,9 @@ import java.util.zip.ZipInputStream
  * A bundle is data until a future, audited native loader explicitly activates it.
  */
 class RuntimePackageManager(context: Context) {
-    private val root = File(context.filesDir, "runtimes").apply { mkdirs() }
+    private val root = File(context.filesDir, "runtimes").apply {
+        require((isDirectory || mkdirs()) && canWrite()) { "SN runtime storage is unavailable" }
+    }
 
     data class InstalledRuntime(
         val id: String,
@@ -35,6 +37,18 @@ class RuntimePackageManager(context: Context) {
                 val version = m.getString("version")
                 val abi = m.getString("abi")
                 require(id.matches(ID_PATTERN) && name.isNotBlank() && version.isNotBlank() && abi == SUPPORTED_ABI)
+                val files = m.getJSONArray("files")
+                require(files.length() in 1..MAX_ENTRIES)
+                val declared = HashSet<String>()
+                for (i in 0 until files.length()) {
+                    val item = files.getJSONObject(i)
+                    val relative = item.getString("path")
+                    require(isSafeRelativePath(relative) && declared.add(relative))
+                    val artifact = File(dir, relative)
+                    require(artifact.isFile && artifact.canonicalPath.startsWith(dir.canonicalPath + File.separator))
+                    val expected = item.getString("sha256").lowercase()
+                    require(expected.matches(Regex("[0-9a-f]{64}")) && sha256(artifact) == expected)
+                }
                 InstalledRuntime(id, name, version, abi, dir)
             }.getOrNull()
         }?.sortedWith { a, b -> compareVersions(b.version, a.version) } ?: emptyList()

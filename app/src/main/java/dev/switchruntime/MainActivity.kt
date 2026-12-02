@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -396,7 +397,8 @@ class MainActivity : Activity() {
                 val cover = ImageView(this).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = roundedPanel(Color.argb(70, 0, 0, 0), dp(10))
-                    if (artworkUri.isNotBlank()) setImageURI(Uri.parse(artworkUri)) else setImageResource(android.R.drawable.ic_menu_gallery)
+                    if (artworkUri.isNotBlank()) loadArtworkInto(this, Uri.parse(artworkUri), 420, 620)
+                    else setImageResource(android.R.drawable.ic_menu_gallery)
                     contentDescription = "$name artwork"
                 }
                 tile.addView(cover, LinearLayout.LayoutParams(-1, dp(112)))
@@ -459,7 +461,11 @@ class MainActivity : Activity() {
         page.addView(space(8))
         page.addView(label(item.optString("name", "Game"), 24, WHITE, true))
         val artworkUri = item.optString("artworkUri")
-        if (artworkUri.isNotBlank()) page.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageURI(Uri.parse(artworkUri)) }, LinearLayout.LayoutParams(-1, dp(180)))
+        if (artworkUri.isNotBlank()) {
+            val artwork = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = "Game artwork" }
+            page.addView(artwork, LinearLayout.LayoutParams(-1, dp(180)))
+            loadArtworkInto(artwork, Uri.parse(artworkUri), 960, 540)
+        }
         page.addView(actionButton("▧  SET GAME ARTWORK") { chooseGameArtwork(uriString) })
         page.addView(label(item.optString("format", "unknown").uppercase() + "  ·  LOCAL FILE", 11, ACCENT, true))
         val fileUri = Uri.parse(uriString)
@@ -483,7 +489,7 @@ class MainActivity : Activity() {
         page.addView(settings)
         renderContentGroup(uriString, CONTENT_UPDATE, "GAME UPDATE")
         renderContentGroup(uriString, CONTENT_DLC, "DLC")
-        page.addView(actionButton(if (available) "▶  PLAY GAME" else "PLAY · SOURCE UNAVAILABLE", enabled = available) {
+        page.addView(actionButton(if (available) "▶  OPEN SESSION PREVIEW" else "SESSION PREVIEW · SOURCE UNAVAILABLE", enabled = available) {
             sessionGameUri = uriString; sessionPaused = false
             window.decorView.post { showPage(PAGE_SESSION); enterImmersiveSession() }
         })
@@ -509,7 +515,8 @@ class MainActivity : Activity() {
         sessionAutoRotate = savedSession.optBoolean("sessionAutoRotate", sessionAutoRotate)
         sessionTouchControls = savedSession.optBoolean("sessionTouchControls", sessionTouchControls)
         page.addView(label(game.optString("name", "Game"), 18, WHITE, true))
-        page.addView(label("IMMERSIVE LANDSCAPE · SWIPE IN FROM EITHER EDGE FOR SESSION MENU", 10, ACCENT, true))
+        page.addView(label("SESSION PREVIEW · IMMERSIVE LANDSCAPE", 10, ACCENT, true))
+        page.addView(label("Switch game execution is not enabled in this build.", 11, MUTED))
         page.addView(actionButton("SESSION MENU  ·  SWIPE FROM LEFT OR RIGHT EDGE") { showSessionMenu() })
         SnLog.info("game_session_opened", "sensor landscape requested")
         page.addView(actionButton(if (sessionAutoRotate) "AUTO ROTATE: ON  ·  TAP TO LOCK" else "AUTO ROTATE: OFF  ·  TAP TO ENABLE") {
@@ -588,6 +595,11 @@ class MainActivity : Activity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (currentPage == PAGE_SESSION) window.decorView.post { enterImmersiveSession() }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && currentPage == PAGE_SESSION) window.decorView.post { enterImmersiveSession() }
@@ -597,10 +609,14 @@ class MainActivity : Activity() {
         val globalEdgeEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
             .getBoolean(SETTING_EDGE_PANEL, true)
         if (currentPage == PAGE_SESSION || globalEdgeEnabled) {
-            val edgeWidth = dp(28).toFloat()
+            // Avoid Android's outer system-back strip: use a narrow inward-swipe
+            // band just inside it, on either side of the display.
+            val systemGestureGuard = dp(24).toFloat()
+            val edgeWidth = dp(48).toFloat()
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    edgeSwipeStartX = if (event.x <= edgeWidth || event.x >= resources.displayMetrics.widthPixels - edgeWidth) event.x else Float.NaN
+                    edgeSwipeStartX = if ((event.x in systemGestureGuard..edgeWidth) ||
+                        (event.x in (resources.displayMetrics.widthPixels - edgeWidth)..(resources.displayMetrics.widthPixels - systemGestureGuard))) event.x else Float.NaN
                     edgeSwipeStartY = event.y
                 }
                 MotionEvent.ACTION_UP -> {
@@ -1053,6 +1069,26 @@ class MainActivity : Activity() {
         }, REQUEST_RUNTIME_PACKAGE)
     }
 
+    private fun loadArtworkInto(target: ImageView, uri: Uri, maxWidth: Int, maxHeight: Int) {
+        target.setImageResource(android.R.drawable.ic_menu_gallery)
+        io.execute {
+            val bitmap = runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Invalid artwork image" }
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= maxWidth &&
+                    bounds.outHeight / (sample * 2) >= maxHeight) sample *= 2
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            }.getOrNull()
+            if (bitmap != null) postUi { target.setImageBitmap(bitmap) }
+        }
+    }
+
     private fun chooseGameArtwork(gameUri: String) {
         selectedGameUri = gameUri
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"; addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) }, REQUEST_GAME_ARTWORK)
@@ -1157,6 +1193,9 @@ class MainActivity : Activity() {
     private fun saveProfile(uri: String, profile: JSONObject) {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PROFILE_PREFIX + uri, profile.toString()).apply()
     }
+
+    // Artwork is decoded off the UI thread and downsampled to the view's target
+    // dimensions to avoid full-resolution cover images exhausting app memory.
 
     private fun loadGames(): JSONArray = runCatching {
         JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_GAMES, "[]"))
