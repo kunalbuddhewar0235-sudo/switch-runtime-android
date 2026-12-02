@@ -1215,6 +1215,7 @@ class MainActivity : Activity() {
         private const val PAGE_HOME_BREW = "homebrew"
         private const val FILTER_ALL = "all"
         private const val FILTER_GAMES = "games"
+        private const val FILTER_HOME_BREW = "homebrew"
         private const val PAGE_LIBRARY = "library"
         private const val PAGE_RUNTIMES = "runtimes"
         private const val PAGE_DEVICE = "device"
