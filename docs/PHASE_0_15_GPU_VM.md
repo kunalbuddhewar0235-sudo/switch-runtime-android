@@ -16,12 +16,12 @@ The initial implementation provides:
 
 Switchbrew's GPU documentation describes the guest workflow using nvmap allocation and `NVGPU_AS_IOCTL_MAP_BUFFER_EX`, with GPU virtual addresses returned by the address-space service. The NV services documentation describes `/dev/nvhost-as-gpu`, address-space allocation/free, buffer mapping/unmapping, extended mapping, and mapping modification/remap interfaces.
 
-Atmosphère source also demonstrates device address-space lifecycle and map/unmap calls in its display path. These observations support modeling an address-space object and explicit mappings. They do not, by themselves, establish the Tegra GPU's internal page-table descriptor layout or all NVGPU mapping semantics.
+Atmosphère's `KPageTableBase::LockForMapDeviceAddressSpace` validates the process range and memory state under the page-table lock, checks permission/state constraints, and updates memory blocks through `ShareToDevice`. Its unmap path checks the device-shared/locked attributes before releasing the share. The device-address-space implementation exposes map/unmap operations, while the display path creates, attaches, maps, detaches, and destroys a device address space. This is direct evidence that device mappings have backing-memory ownership/lifetime semantics, not merely a numeric VA translation. It does not establish the Tegra GPU's internal page-table descriptor layout or all `/dev/nvhost-as-gpu` mapping semantics.
 
 References:
 - https://switchbrew.org/wiki/GPU
 - https://switchbrew.org/wiki/NV_services
-- https://github.com/Atmosphere-NX/Atmosphere
+- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libmesosphere/source/kern_k_page_table_base.cpp\n- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libmesosphere/source/kern_k_device_address_space.cpp\n- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libstratosphere/source/dd/dd_device_address_space.cpp
 
 ## Deliberately unsupported
 
@@ -34,7 +34,7 @@ The implementation does not invent or encode:
 - Cacheability/coherency attributes.
 - Physical-address or IOMMU mappings.
 
-These require specific, versioned evidence before implementation.
+These require specific, versioned evidence before implementation. Atmosphère's device-share locking and memory-state checks are also not implemented by this initial index; a later slice must add safe backing-memory pinning/lifetime coordination before GPU submissions can use these mappings.
 
 ## Latency design
 
