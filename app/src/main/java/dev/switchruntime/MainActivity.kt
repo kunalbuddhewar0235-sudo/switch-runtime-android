@@ -140,9 +140,8 @@ class MainActivity : Activity() {
         shellHeader.visibility = if (inSession) View.GONE else View.VISIBLE
         shellNav.visibility = if (inSession) View.GONE else View.VISIBLE
         shellScroll.setPadding(if (inSession) 0 else dp(16), 0, if (inSession) 0 else dp(16), if (inSession) 0 else dp(18))
-        requestedOrientation = if (inSession) {
-            if (sessionAutoRotate) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        } else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        // SN is a landscape-only console interface on every screen.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         if (target == PAGE_SESSION) window.decorView.post { enterImmersiveSession() } else leaveImmersiveSession()
         page.removeAllViews()
         navLibrary.setTextColor(if (target == PAGE_LIBRARY) ACCENT else MUTED)
@@ -286,10 +285,7 @@ class MainActivity : Activity() {
                     }.show()
             }
             "Input" -> {
-                val rotate = android.widget.Switch(this).apply {
-                    text = "Allow sensor landscape in sessions"
-                    isChecked = prefs.getBoolean(SETTING_ROTATE_DEFAULT, true)
-                }
+                val orientationNote = label("Display orientation: Landscape only", 13, ACCENT, true)
                 val touch = android.widget.Switch(this).apply {
                     text = "Enable touch controller by default"
                     isChecked = prefs.getBoolean(SETTING_TOUCH_DEFAULT, true)
@@ -298,13 +294,12 @@ class MainActivity : Activity() {
                     .setView(LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(20), dp(8), dp(20), 0)
-                        addView(rotate); addView(touch)
+                        addView(orientationNote); addView(touch)
                     })
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Save") { _, _ ->
-                        prefs.edit().putBoolean(SETTING_ROTATE_DEFAULT, rotate.isChecked)
-                            .putBoolean(SETTING_TOUCH_DEFAULT, touch.isChecked).apply()
-                        sessionAutoRotate = rotate.isChecked
+                        prefs.edit().putBoolean(SETTING_TOUCH_DEFAULT, touch.isChecked).apply()
+                        sessionAutoRotate = false
                         sessionTouchControls = touch.isChecked
                     }.show()
             }
