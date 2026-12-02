@@ -21,7 +21,9 @@ Atmosphère's `KPageTableBase::LockForMapDeviceAddressSpace` validates the proce
 References:
 - https://switchbrew.org/wiki/GPU
 - https://switchbrew.org/wiki/NV_services
-- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libmesosphere/source/kern_k_page_table_base.cpp\n- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libmesosphere/source/kern_k_device_address_space.cpp\n- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libstratosphere/source/dd/dd_device_address_space.cpp
+- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libmesosphere/source/kern_k_page_table_base.cpp
+- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libmesosphere/source/kern_k_device_address_space.cpp
+- https://github.com/Atmosphere-NX/Atmosphere/blob/3e8915011e1de89f595462d929c1cc3294470896/libraries/libstratosphere/source/dd/dd_device_address_space.cpp
 
 ## Deliberately unsupported
 
