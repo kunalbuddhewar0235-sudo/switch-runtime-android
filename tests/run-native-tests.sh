@@ -22,6 +22,7 @@ run_test controller-input-test tests/controller_input_test.cpp
 run_test context-abi-test tests/guest_context_abi_test.cpp
 run_test guest-execution-status-test tests/guest_execution_status_test.cpp
 run_test guest-trap-test tests/guest_trap_test.cpp
+run_test gpu-vm-test tests/gpu_vm_test.cpp app/src/main/cpp/gpu_vm.cpp
 run_test memory-ledger-test tests/memory_ledger_test.cpp app/src/main/cpp/memory_ledger.cpp
 run_test guest-memory-test tests/guest_memory_test.cpp app/src/main/cpp/guest_memory.cpp app/src/main/cpp/memory_ledger.cpp
 run_test elf-image-test tests/elf_image_test.cpp app/src/main/cpp/elf_image.cpp
