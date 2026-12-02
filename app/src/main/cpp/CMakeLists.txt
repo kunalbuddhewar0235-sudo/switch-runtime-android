@@ -5,6 +5,7 @@ add_library(switchruntime SHARED
     native_bridge.cpp
     memory_ledger.cpp
     guest_memory.cpp
+    gpu_vm.cpp
     guest_tls.cpp
     guest_tls_mapping.cpp
     guest_thread.cpp
