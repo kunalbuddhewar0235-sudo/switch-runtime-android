@@ -38,7 +38,7 @@ These require specific, versioned evidence before implementation.
 
 ## Latency design
 
-Translation readers atomically acquire an immutable snapshot and perform a binary search without taking the writer mutex. Mapping changes copy the current range table, modify the copy, increment the generation, and publish it atomically. This makes read-side behavior predictable and avoids a lock on every translation.
+Translation readers atomically acquire an immutable snapshot and perform a binary search without taking the writer mutex. Mapping changes copy the current range table, modify the copy, increment the generation, and publish it atomically. This avoids taking the writer mutex on each translation. The C++ standard does not guarantee that atomic shared_ptr operations are internally lock-free on every STL implementation, so the target NDK implementation must be benchmarked before describing this path as lock-free.
 
 A second-level address-translation cache is intentionally deferred. The snapshot lookup must first be benchmarked with representative mapping counts and concurrent readers. A cache will be added only if measurements show a benefit and invalidation/lifetime semantics are established.
 
