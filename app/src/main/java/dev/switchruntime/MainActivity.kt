@@ -39,6 +39,8 @@ class MainActivity : Activity() {
 
     private lateinit var runtimeManager: RuntimePackageManager
     private lateinit var keyVault: SnKeyVault
+    private lateinit var deviceHealth: SnDeviceHealth
+    private var thermalSummaryView: TextView? = null
     private lateinit var page: LinearLayout
     private lateinit var navLibrary: TextView
     private lateinit var navRuntimes: TextView
@@ -65,6 +67,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         runtimeManager = RuntimePackageManager(this)
         keyVault = SnKeyVault(this)
+        deviceHealth = SnDeviceHealth(this)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         ACCENT = when (prefs.getString(SETTING_ACCENT, "Ocean")) {
             "Nintendo Red" -> Color.rgb(230, 0, 45)
@@ -1099,6 +1102,12 @@ class MainActivity : Activity() {
         diagnosticCard("MEMORY", safeDiagnostic { nativeMemoryBudgetSummary() })
         diagnosticCard("GUEST EXECUTION GATE", safeDiagnostic { nativeGuestExecutionStatus() })
         diagnosticCard("MEMORY PLATFORM TEST", safeDiagnostic { nativeMemoryPlatformDiagnostics() })
+        val healthCard = card()
+        healthCard.addView(label("THERMAL & MEMORY HEALTH", 10, ACCENT, true))
+        thermalSummaryView = label(deviceHealth.snapshot().displayText, 13, WHITE)
+        healthCard.addView(thermalSummaryView)
+        healthCard.addView(label("Thermal guidance is advisory. Android controls device-level thermal mitigation; SN does not change CPU/GPU clocks.", 10, MUTED))
+        page.addView(healthCard)
         val info = card()
         info.addView(label("Target device", 15, WHITE, true))
         info.addView(label("Initial target: Snapdragon 7s Gen 3 · Adreno 810 · Android ARM64. Performance and compatibility must be measured on hardware.", 12, MUTED))
@@ -1296,7 +1305,23 @@ class MainActivity : Activity() {
         showPage(currentPage)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::deviceHealth.isInitialized) {
+            deviceHealth.start { snapshot ->
+                if (currentPage == PAGE_DEVICE) thermalSummaryView?.text = snapshot.displayText
+            }
+            if (currentPage == PAGE_DEVICE) thermalSummaryView?.text = deviceHealth.snapshot().displayText
+        }
+    }
+
+    override fun onPause() {
+        if (::deviceHealth.isInitialized) deviceHealth.stop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        if (::deviceHealth.isInitialized) deviceHealth.stop()
         destroyed.set(true)
         io.shutdown()
         super.onDestroy()
