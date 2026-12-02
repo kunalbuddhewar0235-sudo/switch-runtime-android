@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace switchruntime {
@@ -29,7 +30,26 @@ public:
     bool write(std::uint64_t address, const void* input, std::size_t size);
     bool fetch_u32(std::uint64_t address, std::uint32_t& instruction) const;
     bool check_access(std::uint64_t address, std::size_t size, GuestPermission required) const;
-    const void* host_address(std::uint64_t address, std::size_t size, GuestPermission required) const;
+    class HostAddressLease final {
+    public:
+        HostAddressLease() = default;
+        HostAddressLease(const HostAddressLease&) = delete;
+        HostAddressLease& operator=(const HostAddressLease&) = delete;
+        HostAddressLease(HostAddressLease&&) noexcept = default;
+        HostAddressLease& operator=(HostAddressLease&&) noexcept = default;
+        explicit operator bool() const noexcept { return address_ != nullptr; }
+        const void* get() const noexcept { return address_; }
+    private:
+        friend class GuestMemory;
+        HostAddressLease(std::unique_lock<std::mutex>&& lock, const void* address)
+            : lock_(std::move(lock)), address_(address) {}
+        std::unique_lock<std::mutex> lock_{};
+        const void* address_ = nullptr;
+    };
+    // The lease holds GuestMemory's mutex for the pointer's entire lifetime,
+    // preventing concurrent unmap/protect while a caller uses the address.
+    HostAddressLease host_address_lease(std::uint64_t address, std::size_t size,
+                                        GuestPermission required) const;
     std::size_t region_count() const;
 
 private:

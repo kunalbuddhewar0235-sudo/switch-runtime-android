@@ -209,21 +209,23 @@ bool GuestMemory::check_access(std::uint64_t address, std::size_t size,
                                 static_cast<std::size_t>(offset), size, required);
 }
 
-const void* GuestMemory::host_address(std::uint64_t address, std::size_t size,
-                                       GuestPermission required) const {
+GuestMemory::HostAddressLease GuestMemory::host_address_lease(
+    std::uint64_t address, std::size_t size, GuestPermission required) const {
+    std::unique_lock<std::mutex> lock(mutex_);
     if (required == GuestPermission::None ||
-        address > std::numeric_limits<std::uintptr_t>::max()) return nullptr;
-    std::lock_guard<std::mutex> lock(mutex_);
+        address > std::numeric_limits<std::uintptr_t>::max()) return {};
     auto it = regions_.upper_bound(address);
-    if (it == regions_.begin()) return nullptr;
+    if (it == regions_.begin()) return {};
     --it;
     const auto offset = address - it->first;
     if (offset > it->second.size ||
         size > it->second.size - static_cast<std::size_t>(offset) ||
         !range_has_permission(it->second.page_permissions,
                               static_cast<std::size_t>(offset), size, required))
-        return nullptr;
-    return static_cast<const std::uint8_t*>(it->second.bytes) + offset;
+        return {};
+    const void* pointer =
+        static_cast<const std::uint8_t*>(it->second.bytes) + offset;
+    return HostAddressLease(std::move(lock), pointer);
 }
 
 std::size_t GuestMemory::region_count() const {
