@@ -1,8 +1,11 @@
 #include "../app/src/main/cpp/gpu_vm.hpp"
 
+#include <atomic>
 #include <cassert>
 #include <cstdint>
 #include <limits>
+#include <thread>
+#include <vector>
 
 int main() {
     using namespace switchruntime;
@@ -54,5 +57,34 @@ int main() {
     const auto generation = vm.generation();
     assert(vm.map(0, 0, 0).status == GpuVmStatus::InvalidRange);
     assert(vm.generation() == generation);
+
+    // Readers retain immutable snapshots while a writer publishes new ones.
+    assert(vm.map(0x300000, 0xa00000, 0x2000));
+    std::atomic<bool> start{false};
+    std::atomic<bool> failed{false};
+    std::vector<std::thread> readers;
+    for (int i = 0; i < 4; ++i) {
+        readers.emplace_back([&] {
+            while (!start.load(std::memory_order_acquire)) {}
+            std::uint64_t last_generation = 0;
+            for (int n = 0; n < 20000; ++n) {
+                GpuVmTranslation observed{};
+                if (!vm.translate(0x300100, 0x80, observed) ||
+                    observed.guest_address != 0xa00100 ||
+                    observed.generation < last_generation) {
+                    failed.store(true, std::memory_order_release);
+                    return;
+                }
+                last_generation = observed.generation;
+            }
+        });
+    }
+    start.store(true, std::memory_order_release);
+    for (int n = 0; n < 1000; ++n) {
+        assert(vm.map(0x400000, 0xb00000, 0x1000));
+        assert(vm.unmap(0x400000));
+    }
+    for (auto& reader : readers) reader.join();
+    assert(!failed.load(std::memory_order_acquire));
     return 0;
 }
