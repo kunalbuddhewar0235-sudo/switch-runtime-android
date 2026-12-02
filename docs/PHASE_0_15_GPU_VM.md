@@ -48,4 +48,4 @@ A successful translation returns a GuestMemory guest virtual address, not a host
 
 ## Validation
 
-`tests/gpu_vm_test.cpp` covers mapping, translation, boundary crossing, overlap rejection, overflow rejection, unmapping, and generation behavior. These are software-model tests; they do not claim validation against retail Switch hardware or Atmosphère runtime behavior.
+`tests/gpu_vm_test.cpp` covers mapping, translation, boundary crossing, overlap rejection, overflow rejection, unmapping, generation behavior, and concurrent snapshot readers while writers publish map/unmap updates. These are software-model tests; they do not claim validation against retail Switch hardware or Atmosphère runtime behavior.
