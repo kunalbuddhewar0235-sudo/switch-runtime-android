@@ -607,6 +607,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (currentPage == PAGE_SESSION) window.decorView.post { enterImmersiveSession() }
+        if (::deviceHealth.isInitialized) {
+            deviceHealth.start { snapshot ->
+                if (currentPage == PAGE_DEVICE) thermalSummaryView?.text = snapshot.displayText
+            }
+            if (currentPage == PAGE_DEVICE) thermalSummaryView?.text = deviceHealth.snapshot().displayText
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1303,16 +1309,6 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         showPage(currentPage)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::deviceHealth.isInitialized) {
-            deviceHealth.start { snapshot ->
-                if (currentPage == PAGE_DEVICE) thermalSummaryView?.text = snapshot.displayText
-            }
-            if (currentPage == PAGE_DEVICE) thermalSummaryView?.text = deviceHealth.snapshot().displayText
-        }
     }
 
     override fun onPause() {
