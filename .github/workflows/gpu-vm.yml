@@ -1,0 +1,29 @@
+name: Phase 0.15 GPU VM validation
+
+on:
+  pull_request:
+    paths:
+      - "app/src/main/cpp/gpu_vm.*"
+      - "app/src/main/cpp/CMakeLists.txt"
+      - "tests/gpu_vm_test.cpp"
+      - ".github/workflows/gpu-vm.yml"
+  push:
+    branches: ["feature/phase-0.15-gpu-vm-foundation"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gpu-vm-native-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile GPU VM test
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread \
+            tests/gpu_vm_test.cpp app/src/main/cpp/gpu_vm.cpp \
+            -o gpu-vm-test
+      - name: Run GPU VM test
+        run: ./gpu-vm-test
