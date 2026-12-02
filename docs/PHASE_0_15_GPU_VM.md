@@ -7,7 +7,7 @@ This phase models the guest-visible GPU virtual address space used by Switch NV 
 The initial implementation provides:
 - Non-overlapping GPU-VA to GuestMemory-VA range mappings.
 - Overflow-safe range validation.
-- Immutable, sorted mapping snapshots for lock-free translation readers.
+- Immutable, sorted mapping snapshots for readers that do not acquire the writer mutex.
 - Serialized copy-on-write mapping updates.
 - Monotonic mapping generations so later translation caches can invalidate stale entries.
 - Explicit failure for unmapped, zero-length, overflowing, and overlapping ranges.
