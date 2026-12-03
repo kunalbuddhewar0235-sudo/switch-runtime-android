@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guest_thread.hpp"
+#include "aarch64_host_boundary.hpp"
 #include "guest_memory.hpp"
 
 #include <cstdint>

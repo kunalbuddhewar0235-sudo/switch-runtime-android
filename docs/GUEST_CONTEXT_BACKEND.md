@@ -40,7 +40,9 @@ The assembly boundary must have an explicit, versioned layout shared by C++ stat
 - No Android/Bionic function may execute while guest TPIDR_EL0 is active.
 - Host TP must be restored before any C++/libc callback, cleanup, allocator, logging, or pthread API call.
 - A signal trampoline is mandatory before guest TPIDR_EL0 switching can be enabled. It must preserve the interrupted guest state, make host TLS valid before calling any C handler, and return to the interrupted guest with the correct guest TP. Synchronous faults and asynchronous signals both need tests. If this cannot be guaranteed with public Android interfaces, use a no-TP-switch translated TLS fallback and keep native entry disabled for modules that require unsupported TLS instructions.
+- Upstream Linux arm64 signal code builds `rt_sigframe` from `siginfo_t` and `ucontext`, restores x0-x30/SP/PC/PSTATE and FP/SVE-related records in `rt_sigreturn`, and separately manages TPIDR_EL0 as per-thread TLS during task context switches. The inspected upstream signal restore path does not restore TPIDR_EL0 from the signal frame. Therefore a user-space guest TPIDR_EL0 value must be treated as live across signal delivery unless the exact device kernel proves otherwise. A normal C signal handler would then see the guest TP, not Bionic's host TP. This makes an assembly-first signal trampoline plus a carefully validated return path a hard requirement, not an optional optimization. The device kernel release/build must be recorded and its matching vendor kernel source checked before relying on upstream behavior. See `https://code.googlesource.com/linux/torvalds/linux/+/69d5e722be949a1e2409c3f2865ba6020c279db6/arch/arm64/kernel/signal.c` and `https://code.googlesource.com/linux/torvalds/linux/+/d2360a398f0b68722641c59aeb2623e79bd03e34/arch/arm64/kernel/process.c`.
 - The current TCB/DTV implementation is only a minimal static initial-module model. It is not yet proof of complete Switch/Bionic TLS ABI compatibility.
+- The device's reported kernel release/build maps to the Android GKI prebuilt record for build `16467005`, whose source-revision log identifies `4538f521463f9` (`UPSTREAM: Bluetooth: L2CAP: Fix UAF in channel timeout by holding conn ref`). This is a build/revision correlation, not proof that the retail Nothing vendor kernel has no downstream signal-path changes. The Android common `arch/arm64/kernel/signal.c` and `process.c` implementations are reference evidence only; the on-device assembly roundtrip is required to validate actual TPIDR_EL0 behavior.
 
 ## Syscall and service contract
 
@@ -54,14 +56,19 @@ AArch64 SVC executes a Linux syscall on Android; it does not automatically retur
 
 ## Implementation order and gates
 
-1. Fix and test TLS image placement using PT_TLS.p_align, including empty PT_TLS. Implemented in this change.
-2. Add C++/assembly ABI layout definitions and compile-time offset checks. No guest entry yet.
-3. Add an AArch64-only assembly leaf-function call/return test that does not touch TLS or issue SVC; host CI must also compile all C++ tests.
-4. Add dedicated pthread worker lifecycle, cancellation/join rules, and worker-owned host TP snapshot.
-5. Prototype signal trampoline on Android: synchronous SIGSEGV/SIGBUS and asynchronous signal delivery while guest TP is active. Do not proceed if host TLS cannot be restored reliably.
-6. Add TLS-aware guest entry/return with register preservation and tests for guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
-7. Add guest SVC/service interception and safe fault-to-runtime exit handling.
-8. Enable guest entry only for modules whose ABI, relocations, TLS, syscall and signal requirements are supported.
+1. Fix and test TLS image placement using PT_TLS.p_align, including empty PT_TLS. Implemented and covered by native tests.
+2. Define the host AAPCS64 callee-saved snapshot layout with C++ compile-time offset/size checks. Implemented in `aarch64_host_boundary.hpp` and compiled by CI.
+3. Add an AArch64-only assembly host boundary probe that snapshots x19-x29, x30, SP and d8-d15, calls a `noexcept` callback on the unchanged host stack, then restores the caller state. Implemented in `aarch64_boundary.S` and included only for `arm64-v8a` Android builds. This is an ABI smoke boundary, not a guest context switch; the target-device probe has passed, including exact guest-VA RX execution returning 42.
+4. Add per-thread guest TLS allocation and guest-address TCB/DTV mapping, reject missing TLS and cross-GuestMemory stack/TLS ownership, and test empty PT_TLS. Implemented in `GuestTlsAllocator`, `GuestTlsMapping`, and `GuestThread` validation.
+5. Add a dedicated host worker pthread with serialized task queue, drain-on-stop, and join lifecycle. Implemented as a host-only worker.
+6. Capture the worker host TPIDR_EL0 while it remains in ordinary Bionic execution; verify nonzero on target AArch64 and retain it without writing the register. Implemented as a diagnostic snapshot only; no TP switching or restoration is enabled.
+7. Add a host-only SIGUSR2 probe on the dedicated worker using sigaltstack and SA_SIGINFO|SA_ONSTACK; verify handler stack location and unchanged host TPIDR_EL0. Implemented and passed on the target device.
+8. Add an assembly-first TPIDR_EL0 signal roundtrip diagnostic: briefly install a non-Bionic marker TP, issue raw `tgkill` without calling Bionic, enter an assembly signal handler, capture the interrupted guest TP, restore host TP before calling a minimal C callback, restore guest TP before returning to the kernel restorer, record TP at the first instruction after `rt_sigreturn`, and immediately restore host TP before returning to C++. Implemented and passed on the target device. This is a controlled signal-boundary test, not guest execution.
+9. Extend signal validation to synchronous SIGSEGV/SIGBUS and asynchronous delivery while guest TP is active. The current SIGUSR2 roundtrip does not establish those paths; native guest entry remains blocked.
+10. Define and test a versioned AArch64 guest register-context ABI. Implemented as `GuestAarch64Context` ABI v1 with compile-time offset, size, and alignment checks; no assembly consumes this layout yet.
+11. Add TLS-aware guest entry/return with full register preservation and tests for guest TP, host TP restoration, FP/SIMD state, nested callbacks prohibited, and repeated thread reuse.
+12. Add guest SVC/service interception and safe fault-to-runtime exit handling.
+13. Enable guest entry only for modules whose ABI, relocations, TLS, syscall and signal requirements are supported.
 
 ## Non-goals for the first backend milestone
 
@@ -74,4 +81,4 @@ AArch64 SVC executes a Linux syscall on Android; it does not automatically retur
 
 ## Verification
 
-A successful host C++ test or Android APK build proves compilation and the tested invariants only. The assembly boundary, TPIDR_EL0 behavior, signal handling, and actual guest return must be tested on the target Snapdragon 7s Gen 3 Android device before enabling guest execution.
+A successful host C++ test or Android APK build proves compilation and the tested invariants only. The assembly boundary, TPIDR_EL0 behavior, guest-phase signal handling, and actual guest return must be tested on the target Snapdragon 7s Gen 3 Android device before enabling guest execution. The current host SIGUSR2 probe is not evidence of guest-phase signal safety.

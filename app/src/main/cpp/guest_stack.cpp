@@ -31,7 +31,7 @@ GuestStack& GuestStack::operator=(GuestStack&& other) noexcept {
 
 bool GuestStack::map(GuestMemory& memory, std::uint64_t base,
                      std::size_t size, GuestStack& output) {
-    if (output.valid() || size == 0 || (base & (kGuestPageSize - 1)) != 0 ||
+    if (output.valid() || base == 0 || size == 0 || (base & (kGuestPageSize - 1)) != 0 ||
         (size & (kGuestPageSize - 1)) != 0 ||
         size > std::numeric_limits<std::uint64_t>::max() - base)
         return false;

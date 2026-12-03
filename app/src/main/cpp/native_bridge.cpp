@@ -3,16 +3,27 @@
 #include "guest_memory.hpp"
 #include "native_abi.hpp"
 #include "vulkan_backend.hpp"
+#include "aarch64_host_boundary.hpp"
+#include "guest_worker.hpp"
+#include "signal_probe.hpp"
+#include <atomic>
 
 #include <string>
 #include <cerrno>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <sys/utsname.h>
 #include <cstdint>
 #include <cstring>
 
 namespace {
 switchruntime::MemoryLedger ledger;
+#if defined(__aarch64__)
+std::uint64_t boundary_probe_callback(void* opaque) noexcept {
+    const auto* value = static_cast<const std::uint64_t*>(opaque);
+    return value == nullptr ? 0 : *value + 1;
+}
+#endif
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -47,7 +58,7 @@ Java_dev_switchruntime_MainActivity_nativeVulkanCapabilities(JNIEnv* env, jobjec
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_dev_switchruntime_MainActivity_nativeGuestExecutionStatus(JNIEnv* env, jobject) {
-    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, and AArch64 RELATIVE RELA relocations and zero-filled TLS template preparation: implemented. Per-thread TLS block allocation, guest TPIDR setup, symbol-based relocations, syscall bridges, and guest entry execution: not yet enabled.";
+    constexpr char status[] = "ELF64/AArch64 validation, PT_LOAD mapping, AArch64 RELATIVE RELA relocations, zero-filled TLS template preparation, per-thread TLS allocation/mapping, and dedicated host worker pthread: implemented. Guest TPIDR_EL0 switching with host TLS restoration, symbol-based relocations, syscall bridges, signal-safe guest exit, and guest entry execution: not yet enabled.";
     return env->NewStringUTF(status);
 }
 
@@ -61,6 +72,14 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         return env->NewStringUTF(report.c_str());
     }
     report += std::to_string(page_size) + " bytes. ";
+    struct utsname kernel_info{};
+    if (::uname(&kernel_info) == 0) {
+        report += "Kernel: " + std::string(kernel_info.release) + "; ";
+        report += "Kernel build: " + std::string(kernel_info.version) + ". ";
+    } else {
+        report += "Kernel version: unavailable (uname errno " +
+                  std::to_string(errno) + "). ";
+    }
     report += (page_size == 4096)
         ? "GuestMemory page compatibility: supported. "
         : "GuestMemory page compatibility: UNSUPPORTED (currently requires 4096 bytes). ";
@@ -91,6 +110,17 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
     }
 
 #if defined(__aarch64__)
+    // Exercise the assembly host ABI boundary with Bionic TLS untouched.
+    switchruntime::Aarch64HostCalleeSaved boundary_snapshot{};
+    std::uint64_t boundary_input = 41;
+    const auto boundary_result =
+        switchruntime::switchruntime_aarch64_host_boundary_probe(
+            &boundary_snapshot, boundary_probe_callback, &boundary_input);
+    report += (boundary_result == 42 && boundary_snapshot.sp != 0 &&
+               (boundary_snapshot.sp & 15U) == 0)
+        ? "AArch64 host ABI leaf-boundary probe: PASS. "
+        : "AArch64 host ABI leaf-boundary probe: FAIL. ";
+
     // Populate the fixed host-side test stub only after RW was confirmed.
     constexpr std::uint32_t code[] = {0xD503245FU, 0x52800540U, 0xD65F03C0U};
     if (rw_ready) std::memcpy(mapping, code, sizeof(code));
@@ -130,6 +160,47 @@ Java_dev_switchruntime_MainActivity_nativeMemoryPlatformDiagnostics(JNIEnv* env,
         report += " Probe mapping released.";
     } else {
         report += " WARNING: probe munmap failed (errno " + std::to_string(errno) + ").";
+    }
+
+    // Capture host TPIDR_EL0 on the dedicated worker while it remains in
+    // ordinary Bionic execution. This diagnostic never switches the register.
+    switchruntime::GuestWorker worker;
+    if (worker.start()) {
+#if defined(__aarch64__)
+        report += worker.host_thread_pointer() != 0
+            ? "Dedicated worker host TPIDR_EL0 capture: PASS. "
+            : "Dedicated worker host TPIDR_EL0 capture: FAIL (zero value). ";
+#else
+        report += "Dedicated worker host TPIDR_EL0 capture: SKIPPED (non-AArch64). ";
+#endif
+        std::atomic<bool> signal_probe_ok{false};
+        std::atomic<bool> guest_tp_signal_probe_ok{false};
+        const bool signal_task_posted = worker.post([&signal_probe_ok, &guest_tp_signal_probe_ok] {
+            signal_probe_ok.store(switchruntime::run_host_signal_probe(),
+                                  std::memory_order_release);
+            guest_tp_signal_probe_ok.store(
+                switchruntime::run_guest_tp_signal_probe(),
+                std::memory_order_release);
+        });
+        if (signal_task_posted) {
+            worker.wait_idle();
+            report += signal_probe_ok.load(std::memory_order_acquire)
+                ? "Host SIGUSR2 alternate-stack/host-TLS probe: PASS. "
+                : "Host SIGUSR2 alternate-stack/host-TLS probe: FAIL. ";
+#if defined(__aarch64__)
+            report += guest_tp_signal_probe_ok.load(std::memory_order_acquire)
+                ? "AArch64 guest-TP signal trampoline roundtrip: PASS. "
+                : "AArch64 guest-TP signal trampoline roundtrip: FAIL. ";
+#else
+            report += "AArch64 guest-TP signal trampoline roundtrip: SKIPPED (non-AArch64). ";
+#endif
+        } else {
+            report += "Host SIGUSR2 alternate-stack/host-TLS probe: SKIPPED (worker queue). ";
+            report += "AArch64 guest-TP signal trampoline roundtrip: SKIPPED (worker queue). ";
+        }
+        worker.stop();
+    } else {
+        report += "Dedicated worker host TPIDR_EL0 capture: FAIL (worker startup). ";
     }
 
     // Verify the actual GuestMemory mapping strategy at the normal ET_DYN
