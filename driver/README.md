@@ -14,12 +14,16 @@ On a normal production Android device, the system Vulkan loader discovers the ve
 Architecture/bootstrap only — not a functioning Vulkan driver. This branch does not advertise a Vulkan ICD, submit GPU commands, allocate KGSL memory, or claim Adreno 810 compatibility.
 
 ## Work sequence
-1. Audit the exact Mesa revision and Adreno 810 device definition, compiler, KGSL, UBWC, cache-coherency and synchronization paths.
-2. Establish a reproducible Android ARM64 Mesa/Turnip build and run loader/device enumeration on the A059.
-3. Compare the prior imported Turnip build failures against a clean, pinned Mesa baseline.
-4. Add Rust control-plane components only at stable, independently testable boundaries.
-5. Validate resource lifetime, queue synchronization, memory pressure, surface recreation, device loss and long-duration stability.
-6. Tune only after correctness; preserve game-native resolution/FPS and do not force 90/120 FPS.
+1. Pin upstream Mesa 26.3.2 (commit `959338a325b2ef29977b68cd67fd34df39a97093`) and verify the upstream Adreno 810 device-table entry.
+2. Build the unpatched Android ARM64 Turnip/Freedreno KGSL library reproducibly with NDK r30; record the source, toolchain and artifact checksum.
+3. Integrate the library through a supported custom loader or consuming-app path and collect device enumeration evidence on the A059.
+4. Compare the prior imported Turnip visual glitches/crashes against this clean pinned baseline before adding any downstream patch.
+5. Validate KGSL memory mapping, UBWC, cache coherency, queue synchronization, Android native buffers and surface recreation.
+6. Add Rust control-plane components only at stable, independently testable boundaries.
+7. Tune only after correctness; preserve game-native resolution/FPS and do not force 90/120 FPS.
+
+## Mesa build
+See [mesa/README.md](mesa/README.md). Run `bash driver/mesa/build-android-aarch64.sh` with Android NDK r30 installed and `ANDROID_NDK_ROOT` set. CI uploads the Android ARM64 `libvulkan_freedreno.so` and provenance/checksum metadata. This build artifact is not a system-HAL replacement or proof of device compatibility.
 
 ## Build
 The dependency-free Rust crate is an ABI bootstrap, not an ICD and not linked to Mesa. Run cargo test --manifest-path driver/Cargo.toml and cargo clippy --manifest-path driver/Cargo.toml --all-targets -- -D warnings.
