@@ -19,7 +19,9 @@ impl GuestGpuRange {
         if length == 0 {
             return Err(RangeError::EmptyRange);
         }
-        let end_exclusive = start.checked_add(length).ok_or(RangeError::AddressOverflow)?;
+        let end_exclusive = start
+            .checked_add(length)
+            .ok_or(RangeError::AddressOverflow)?;
         Ok(Self {
             start,
             end_exclusive,
@@ -133,7 +135,10 @@ impl GpuAllocation {
 
 impl Drop for GpuAllocation {
     fn drop(&mut self) {
-        let previous = self.budget.used_bytes.fetch_sub(self.bytes, Ordering::AcqRel);
+        let previous = self
+            .budget
+            .used_bytes
+            .fetch_sub(self.bytes, Ordering::AcqRel);
         debug_assert!(previous >= self.bytes, "GPU memory accounting underflow");
     }
 }

@@ -35,7 +35,9 @@ pub struct AdrenoTarget {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TargetValidationError {
-    NotQualcomm { vendor_id: u32 },
+    NotQualcomm {
+        vendor_id: u32,
+    },
     ZeroDisplayExtent,
     MissingGraphicsQueue,
     DisplayExceedsImageLimit {
@@ -115,8 +117,7 @@ mod tests {
             width: 1080,
             height: 2392,
         };
-        let target =
-            AdrenoTarget::new(test_device(), extent, FrameRateTarget::Native60).unwrap();
+        let target = AdrenoTarget::new(test_device(), extent, FrameRateTarget::Native60).unwrap();
         assert_eq!(target.display(), extent);
         assert_eq!(target.frame_rate(), FrameRateTarget::Native60);
     }
