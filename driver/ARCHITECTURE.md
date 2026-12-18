@@ -28,3 +28,9 @@ The Android platform loader ordinarily loads the system/vendor Vulkan HAL. A nor
 
 ## Performance policy
 The driver reports actual capabilities; it does not rewrite a game's target resolution or force an FPS mode. Preserve application-requested swapchain behavior. Any optional policy must be opt-in, measurable and correctness-neutral.
+
+## Resource lifetime and accounting model
+
+A pure-Rust host-side ledger tracks logical backend resource ownership without taking ownership of Vulkan objects. Handles are scoped to one ledger and include a generation so a recycled slot cannot validate an old handle. A resource with in-flight work moves through Live → Retiring → Free; it remains accounted against the soft budget until the integration layer reports the safe completion epoch.
+
+The ledger is metadata only. It does not allocate GPU pages, map buffers, issue KGSL ioctls, create/destroy Vulkan objects, or replace Mesa's memory manager. Its mutations must be serialized, and backend callbacks or destruction must run outside the ledger lock. The adapter must derive the budget from real Vulkan heap/budget information and Android pressure signals rather than assuming dedicated VRAM.
