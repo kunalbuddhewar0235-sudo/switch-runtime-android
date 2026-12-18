@@ -52,17 +52,17 @@ pub struct ResourceHandle {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResourceError {
-    `Capacity`,
-    `BudgetExceeded` { requested: u64, available: u64 },
-    `ForeignHandle`,
-    `StaleHandle`,
-    `AlreadyRetiring`,
-    `EpochRegression` { completed: u64, supplied: u64 },
-    `EpochAlreadyCompleted` { completed: u64, supplied: u64 },
-    `RetireBeforeLastUse` { last_use: u64, retire_after: u64 },
-    `OwnerIdExhausted`,
-    `AccountingOverflow`,
-    `AccountingUnderflow`,
+    Capacity,
+    BudgetExceeded { requested: u64, available: u64 },
+    ForeignHandle,
+    StaleHandle,
+    AlreadyRetiring,
+    EpochRegression { completed: u64, supplied: u64 },
+    EpochAlreadyCompleted { completed: u64, supplied: u64 },
+    RetireBeforeLastUse { last_use: u64, retire_after: u64 },
+    OwnerIdExhausted,
+    AccountingOverflow,
+    AccountingUnderflow,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
