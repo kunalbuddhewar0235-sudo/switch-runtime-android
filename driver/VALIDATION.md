@@ -10,9 +10,10 @@ No release or compatibility claim is allowed until evidence is attached.
 - [ ] No raw Rust pointer ownership is transferred across the ABI.
 
 ## Mesa/backend gates
-- [ ] Pin upstream Mesa commit and downstream patches.
-- [ ] Confirm exact Adreno 810 device-table entry and compiler path.
-- [ ] Build ARM64 Android Turnip/Freedreno reproducibly.
+- [x] Pin upstream Mesa 26.3.2 commit `959338a325b2ef29977b68cd67fd34df39a97093` (Adreno 810 support was added upstream in `f560760b273ecd60c4de344578abcacc04103101`).
+- [x] Add a build-time check for the exact Adreno 810 chip-ID and A8XX device-table entry.
+- [ ] Build ARM64 Android Turnip/Freedreno reproducibly (CI workflow added; waiting for build result).
+- [ ] Confirm the built library's AArch64 ELF header and archive checksum.
 - [ ] Verify KGSL open/query/map/submit/sync against the target kernel.
 - [ ] Verify UBWC formats, cache coherency and memory import/export.
 - [ ] Enumerate Vulkan physical device and query supported features/extensions.
