@@ -25,5 +25,10 @@ Architecture/bootstrap only — not a functioning Vulkan driver. This branch doe
 ## Mesa build
 See [mesa/README.md](mesa/README.md). Run `bash driver/mesa/build-android-aarch64.sh` with Android NDK r30 installed and `ANDROID_NDK_ROOT` set. CI uploads the Android ARM64 `libvulkan_freedreno.so` and provenance/checksum metadata. This build artifact is not a system-HAL replacement or proof of device compatibility.
 
-## Build
-The dependency-free Rust crate is an ABI bootstrap, not an ICD and not linked to Mesa. Run cargo test --manifest-path driver/Cargo.toml and cargo clippy --manifest-path driver/Cargo.toml --all-targets -- -D warnings.
+## nvdriver assessment and Rust resource ledger
+
+The assessment is in [NVDRIVER_ASSESSMENT.md](NVDRIVER_ASSESSMENT.md). Its transferable lessons are generation-tagged owner-scoped handles, deferred retirement after a completion epoch, conservative memory-budget accounting, explicit lock/callback boundaries, and tiered hardware evidence. NVIDIA-only MMIO, BAR, GSP-RM, RMAPI, UVM, PFIFO, and NVIDIA MMU details are deliberately excluded.
+
+The Rust crate remains a diagnostic ABI bootstrap, not an ICD and not linked to Mesa. Its resource ledger is a host-testable metadata model only: it does not allocate GPU pages, own Vulkan objects, issue KGSL ioctls, or replace Turnip's memory manager. The future adapter must map real queue/fence completion to the ledger's logical epoch and use actual Vulkan/Android memory-budget values.
+
+Run cargo fmt --manifest-path driver/Cargo.toml -- --check, cargo test --manifest-path driver/Cargo.toml --all-targets, and cargo clippy --manifest-path driver/Cargo.toml --all-targets -- -D warnings.
