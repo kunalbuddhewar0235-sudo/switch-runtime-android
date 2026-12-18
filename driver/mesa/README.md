@@ -40,6 +40,18 @@ The script fetches the immutable Mesa commit, checks its version and Adreno 810 
 
 The `Mesa Turnip Android ARM64 build` workflow runs on relevant pull requests, pushes to the driver branch, or manual dispatch. It uploads the shared-library artifact and metadata. The build is intentionally separate from the lightweight Rust ABI workflow.
 
+## Collect the Nothing Phone 3a baseline
+
+With USB debugging enabled and the phone authorized in ADB, run:
+
+```sh
+bash driver/mesa/collect-device-info.sh
+```
+
+The script writes a read-only inventory to `/tmp/peanut-adreno810-device-info.txt` (override with `OUTPUT_FILE=...`). It records Android build/API properties, readable KGSL sysfs identifiers, the KGSL device node, visible vendor Vulkan HAL entries, and a filtered SurfaceFlinger graphics summary. It redacts the ADB serial and does not change device settings or replace any driver. Some vendor sysfs nodes may be unreadable on a production build; those fields are marked unavailable.
+
+This report identifies the currently installed system graphics stack; it does not prove that Mesa Turnip loaded.
+
 ## What a successful build proves — and does not prove
 
 A green build proves that the pinned Mesa source compiles into an Android ARM64 Turnip library with the KGSL backend selected. The source-table check proves that the upstream Adreno 810 entry is present.
