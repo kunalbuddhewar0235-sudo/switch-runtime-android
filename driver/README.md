@@ -11,7 +11,7 @@ This directory is a driver project, not an Android application and not the Switc
 On a normal production Android device, the system Vulkan loader discovers the vendor driver through Android's hardware-module mechanism. A user-installed library cannot simply replace the system/vendor Vulkan driver for every app. Unrooted distribution therefore needs a supported custom loader or integration into the consuming application. System-wide replacement is a separate privileged/vendor-image deployment path.
 
 ## Current status
-Architecture/bootstrap only — not a functioning Vulkan driver. This branch does not advertise a Vulkan ICD, submit GPU commands, allocate KGSL memory, or claim Adreno 810 compatibility.
+Backend build milestone complete: pinned upstream Mesa 26.3.2 Turnip/Freedreno was cross-built for Android ARM64 with KGSL enabled and its artifact uploaded by CI. The Rust ABI and resource ledger remain control-plane/model code only. This branch is not yet an integrated or device-validated Vulkan driver: it does not currently load the Mesa library, submit GPU work through the A059 KGSL kernel, or claim runtime Adreno 810 compatibility.
 
 ## Work sequence
 1. Pin upstream Mesa 26.3.2 (commit `959338a325b2ef29977b68cd67fd34df39a97093`) and verify the upstream Adreno 810 device-table entry.
@@ -23,6 +23,7 @@ Architecture/bootstrap only — not a functioning Vulkan driver. This branch doe
 7. Tune only after correctness; preserve game-native resolution/FPS and do not force 90/120 FPS.
 
 ## Mesa build
+<build result: run 50248277413 passed; artifact uploaded>
 See [mesa/README.md](mesa/README.md). Run `bash driver/mesa/build-android-aarch64.sh` with Android NDK r30 installed and `ANDROID_NDK_ROOT` set. CI uploads the Android ARM64 `libvulkan_freedreno.so` and provenance/checksum metadata. This build artifact is not a system-HAL replacement or proof of device compatibility.
 
 ## nvdriver assessment and Rust resource ledger
