@@ -24,10 +24,12 @@ pub enum DriverStatus {
 }
 
 impl DriverInfo {
-    pub const fn bootstrap() -> Self {
+    #[must_use]
+    pub fn bootstrap() -> Self {
         Self {
             abi_version: ABI_VERSION,
-            struct_size: core::mem::size_of::<Self>() as u32,
+            struct_size: u32::try_from(core::mem::size_of::<Self>())
+                .expect("DriverInfo ABI size must fit in u32"),
             status: DriverStatus::BackendUnavailable as u32,
             reserved: 0,
         }
@@ -44,15 +46,27 @@ pub extern "C" fn peanut_gpu_abi_version() -> u32 {
     ABI_VERSION
 }
 
+/// Writes bootstrap diagnostics into a caller-provided C ABI structure.
+///
+/// # Safety
+///
+/// When `out` is non-null and `out_size` is at least the size of
+/// `DriverInfo`, the caller must ensure that `out` is properly aligned and
+/// points to writable storage for one `DriverInfo`.
 #[no_mangle]
-pub extern "C" fn peanut_gpu_get_info(out: *mut DriverInfo, out_size: u32) -> u32 {
+pub unsafe extern "C" fn peanut_gpu_get_info(out: *mut DriverInfo, out_size: u32) -> u32 {
     if out.is_null() {
         return DriverStatus::InvalidArgument as u32;
     }
-    if out_size < core::mem::size_of::<DriverInfo>() as u32 {
+
+    let required_size = u32::try_from(core::mem::size_of::<DriverInfo>())
+        .expect("DriverInfo ABI size must fit in u32");
+    if out_size < required_size {
         return DriverStatus::AbiMismatch as u32;
     }
-    // SAFETY: caller must provide a writable, aligned DriverInfo buffer.
+
+    // SAFETY: The function contract requires a valid, aligned, writable
+    // DriverInfo buffer whenever the supplied size is sufficient.
     unsafe {
         out.write(DriverInfo::bootstrap());
     }
@@ -68,7 +82,7 @@ mod tests {
         let info = DriverInfo::bootstrap();
         assert_eq!(info.abi_version, ABI_VERSION);
         assert_eq!(
-            info.struct_size as usize,
+            usize::try_from(info.struct_size).expect("u32 fits in usize on supported hosts"),
             core::mem::size_of::<DriverInfo>()
         );
         assert_eq!(info.status, DriverStatus::BackendUnavailable as u32);
@@ -77,5 +91,30 @@ mod tests {
     #[test]
     fn name_is_nul_terminated() {
         assert_eq!(DRIVER_NAME.last(), Some(&0));
+    }
+
+    #[test]
+    fn ffi_rejects_null_output() {
+        // SAFETY: A null pointer is explicitly rejected before any dereference.
+        let status = unsafe { peanut_gpu_get_info(core::ptr::null_mut(), u32::MAX) };
+        assert_eq!(status, DriverStatus::InvalidArgument as u32);
+    }
+
+    #[test]
+    fn ffi_writes_bootstrap_info_to_a_valid_buffer() {
+        let mut output = DriverInfo {
+            abi_version: 0,
+            struct_size: 0,
+            status: 0,
+            reserved: 0,
+        };
+        let output_size = u32::try_from(core::mem::size_of::<DriverInfo>())
+            .expect("DriverInfo ABI size must fit in u32");
+
+        // SAFETY: output is aligned, writable storage for exactly one DriverInfo.
+        let status = unsafe { peanut_gpu_get_info(&mut output, output_size) };
+
+        assert_eq!(status, DriverStatus::BackendUnavailable as u32);
+        assert_eq!(output, DriverInfo::bootstrap());
     }
 }
