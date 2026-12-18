@@ -53,7 +53,9 @@ pub extern "C" fn peanut_gpu_get_info(out: *mut DriverInfo, out_size: u32) -> u3
         return DriverStatus::AbiMismatch as u32;
     }
     // SAFETY: caller must provide a writable, aligned DriverInfo buffer.
-    unsafe { out.write(DriverInfo::bootstrap()); }
+    unsafe {
+        out.write(DriverInfo::bootstrap());
+    }
     DriverStatus::BackendUnavailable as u32
 }
 
@@ -65,7 +67,10 @@ mod tests {
     fn abi_reports_backend_unavailable_until_backend_is_real() {
         let info = DriverInfo::bootstrap();
         assert_eq!(info.abi_version, ABI_VERSION);
-        assert_eq!(info.struct_size as usize, core::mem::size_of::<DriverInfo>());
+        assert_eq!(
+            info.struct_size as usize,
+            core::mem::size_of::<DriverInfo>()
+        );
         assert_eq!(info.status, DriverStatus::BackendUnavailable as u32);
     }
 
