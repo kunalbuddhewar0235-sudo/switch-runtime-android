@@ -8,6 +8,9 @@ No release or compatibility claim is allowed until evidence is attached.
 - [x] ABI version, null-pointer and undersized-buffer checks pass.
 - [x] C ABI getter declares and documents its caller-owned output-buffer safety contract.
 - [x] No raw Rust pointer ownership is transferred across the ABI.
+- [ ] Resource-ledger tests pass for foreign/stale handles, generation reuse, budget limits, and deferred retirement.
+- [ ] Adapter-level ledger mutations are serialized; backend callbacks/destruction happen outside ledger locks.
+- [ ] Budget values come from live Vulkan/Android information, not a hard-coded dedicated-VRAM assumption.
 
 ## Mesa/backend gates
 - [x] Pin upstream Mesa 26.3.2 commit `959338a325b2ef29977b68cd67fd34df39a97093` (Adreno 810 support was added upstream in `f560760b273ecd60c4de344578abcacc04103101`).
