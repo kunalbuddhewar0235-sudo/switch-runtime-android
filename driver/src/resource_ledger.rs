@@ -161,7 +161,7 @@ impl<const N: usize> ResourceLedger<N> {
     ) -> Result<ResourceHandle, ResourceError> {
         let available = self.available_bytes();
         if bytes > available {
-            return Err(ResourceError::`BudgetExceeded` {
+            return Err(ResourceError::BudgetExceeded {
                 requested: bytes,
                 available,
             });
@@ -171,21 +171,21 @@ impl<const N: usize> ResourceLedger<N> {
             .slots
             .iter()
             .position(|slot| slot.state == SlotState::Free && slot.generation < u64::MAX)
-            .ok_or(ResourceError::`Capacity`)?;
+            .ok_or(ResourceError::Capacity)?;
         let tracked_bytes = self
             .tracked_bytes
             .checked_add(bytes)
-            .ok_or(ResourceError::`AccountingOverflow`)?;
+            .ok_or(ResourceError::AccountingOverflow)?;
         let generation = self.slots[slot_index]
             .generation
             .checked_add(1)
-            .ok_or(ResourceError::`Capacity`)?;
+            .ok_or(ResourceError::Capacity)?;
         let ledger_id = if self.ledger_id == 0 {
             NEXT_LEDGER_ID
                 .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
                     next.checked_add(1)
                 })
-                .map_err(|_| ResourceError::`OwnerIdExhausted`)?
+                .map_err(|_| ResourceError::OwnerIdExhausted)?
         } else {
             self.ledger_id
         };
@@ -227,16 +227,16 @@ impl<const N: usize> ResourceLedger<N> {
         let index = self.slot_index(handle)?;
         let slot = &mut self.slots[index];
         if slot.state == SlotState::Retiring {
-            return Err(ResourceError::`AlreadyRetiring`);
+            return Err(ResourceError::AlreadyRetiring);
         }
         if use_epoch <= self.completed_epoch {
-            return Err(ResourceError::`EpochAlreadyCompleted` {
+            return Err(ResourceError::EpochAlreadyCompleted {
                 completed: self.completed_epoch,
                 supplied: use_epoch,
             });
         }
         if use_epoch < slot.last_use_epoch {
-            return Err(ResourceError::`EpochRegression` {
+            return Err(ResourceError::EpochRegression {
                 completed: slot.last_use_epoch,
                 supplied: use_epoch,
             });
@@ -264,10 +264,10 @@ impl<const N: usize> ResourceLedger<N> {
         let index = self.slot_index(handle)?;
         let slot = self.slots[index];
         if slot.state == SlotState::Retiring {
-            return Err(ResourceError::`AlreadyRetiring`);
+            return Err(ResourceError::AlreadyRetiring);
         }
         if retire_after_epoch < slot.last_use_epoch {
-            return Err(ResourceError::`RetireBeforeLastUse` {
+            return Err(ResourceError::RetireBeforeLastUse {
                 last_use: slot.last_use_epoch,
                 retire_after: retire_after_epoch,
             });
@@ -275,7 +275,7 @@ impl<const N: usize> ResourceLedger<N> {
         let pending_release_bytes = self
             .pending_release_bytes
             .checked_add(slot.bytes)
-            .ok_or(ResourceError::`AccountingOverflow`)?;
+            .ok_or(ResourceError::AccountingOverflow)?;
 
         self.pending_release_bytes = pending_release_bytes;
         self.slots[index].retire_after_epoch = retire_after_epoch;
@@ -295,7 +295,7 @@ impl<const N: usize> ResourceLedger<N> {
     /// `AccountingUnderflow` if internal byte-accounting invariants are broken.
     pub fn collect(&mut self, completed_epoch: u64) -> Result<usize, ResourceError> {
         if completed_epoch < self.completed_epoch {
-            return Err(ResourceError::`EpochRegression` {
+            return Err(ResourceError::EpochRegression {
                 completed: self.completed_epoch,
                 supplied: completed_epoch,
             });
@@ -309,11 +309,11 @@ impl<const N: usize> ResourceLedger<N> {
                 self.tracked_bytes = self
                     .tracked_bytes
                     .checked_sub(slot.bytes)
-                    .ok_or(ResourceError::`AccountingUnderflow`)?;
+                    .ok_or(ResourceError::AccountingUnderflow)?;
                 self.pending_release_bytes = self
                     .pending_release_bytes
                     .checked_sub(slot.bytes)
-                    .ok_or(ResourceError::`AccountingUnderflow`)?;
+                    .ok_or(ResourceError::AccountingUnderflow)?;
                 slot.kind = ResourceKind::Other;
                 slot.bytes = 0;
                 slot.last_use_epoch = 0;
@@ -340,7 +340,7 @@ impl<const N: usize> ResourceLedger<N> {
             state: match slot.state {
                 SlotState::Live => ResourceState::Live,
                 SlotState::Retiring => ResourceState::Retiring,
-                SlotState::Free => return Err(ResourceError::`StaleHandle`),
+                SlotState::Free => return Err(ResourceError::StaleHandle),
             },
             last_use_epoch: slot.last_use_epoch,
             retire_after_epoch: (slot.state == SlotState::Retiring)
@@ -377,14 +377,14 @@ impl<const N: usize> ResourceLedger<N> {
 
     fn slot_index(&self, handle: ResourceHandle) -> Result<usize, ResourceError> {
         if self.ledger_id == 0 || handle.ledger_id != self.ledger_id {
-            return Err(ResourceError::`ForeignHandle`);
+            return Err(ResourceError::ForeignHandle);
         }
         let slot = self
             .slots
             .get(handle.slot)
-            .ok_or(ResourceError::`StaleHandle`)?;
+            .ok_or(ResourceError::StaleHandle)?;
         if slot.generation != handle.generation || slot.state == SlotState::Free {
-            return Err(ResourceError::`StaleHandle`);
+            return Err(ResourceError::StaleHandle);
         }
         Ok(handle.slot)
     }
@@ -404,7 +404,7 @@ mod tests {
 
         assert_eq!(
             ledger.allocate(ResourceKind::Image, 37),
-            Err(ResourceError::`BudgetExceeded` {
+            Err(ResourceError::BudgetExceeded {
                 requested: 37,
                 available: 36,
             })
@@ -425,7 +425,7 @@ mod tests {
 
         let new_handle = ledger.allocate(ResourceKind::Image, 128).unwrap();
         assert_ne!(old_handle, new_handle);
-        assert_eq!(ledger.describe(old_handle), Err(ResourceError::`StaleHandle`));
+        assert_eq!(ledger.describe(old_handle), Err(ResourceError::StaleHandle));
         assert_eq!(
             ledger.describe(new_handle).unwrap().kind,
             ResourceKind::Image
@@ -440,7 +440,7 @@ mod tests {
 
         assert_eq!(
             ledger.retire(image, 6),
-            Err(ResourceError::`RetireBeforeLastUse` {
+            Err(ResourceError::RetireBeforeLastUse {
                 last_use: 7,
                 retire_after: 6,
             })
@@ -461,7 +461,7 @@ mod tests {
         let second = ResourceLedger::<2>::new(1024);
         let handle = first.allocate(ResourceKind::Buffer, 64).unwrap();
 
-        assert_eq!(second.describe(handle), Err(ResourceError::`ForeignHandle`));
+        assert_eq!(second.describe(handle), Err(ResourceError::ForeignHandle));
     }
 
     #[test]
@@ -474,12 +474,12 @@ mod tests {
 
         assert_eq!(
             ledger.collect(4),
-            Err(ResourceError::`EpochRegression` {
+            Err(ResourceError::EpochRegression {
                 completed: 5,
                 supplied: 4,
             })
         );
-        assert_eq!(ledger.mark_used(handle, 5), Err(ResourceError::`StaleHandle`));
+        assert_eq!(ledger.mark_used(handle, 5), Err(ResourceError::StaleHandle));
     }
 
     #[test]
@@ -494,7 +494,7 @@ mod tests {
         assert_eq!(ledger.describe(handle).unwrap().bytes, 384);
         assert_eq!(
             ledger.allocate(ResourceKind::Buffer, 1),
-            Err(ResourceError::`BudgetExceeded` {
+            Err(ResourceError::BudgetExceeded {
                 requested: 1,
                 available: 0,
             })
