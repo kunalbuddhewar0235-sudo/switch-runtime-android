@@ -1,5 +1,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod resource_ledger;
+
 use core::ffi::c_char;
 
 pub const ABI_VERSION: u32 = 1;
