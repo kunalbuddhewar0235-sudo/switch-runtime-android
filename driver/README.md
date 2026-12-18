@@ -23,7 +23,7 @@ Backend build milestone complete: pinned upstream Mesa 26.3.2 Turnip/Freedreno w
 7. Tune only after correctness; preserve game-native resolution/FPS and do not force 90/120 FPS.
 
 ## Mesa build
-<build result: run 50248277413 passed; artifact uploaded>
+The pinned Mesa 26.3.2 Android ARM64 Turnip/KGSL build completed successfully in CI run 50248277413, and the library plus metadata/checksum artifact was uploaded.
 See [mesa/README.md](mesa/README.md). Run `bash driver/mesa/build-android-aarch64.sh` with Android NDK r30 installed and `ANDROID_NDK_ROOT` set. CI uploads the Android ARM64 `libvulkan_freedreno.so` and provenance/checksum metadata. This build artifact is not a system-HAL replacement or proof of device compatibility.
 
 ## nvdriver assessment and Rust resource ledger
