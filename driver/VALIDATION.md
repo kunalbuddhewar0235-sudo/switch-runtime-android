@@ -1,0 +1,33 @@
+# Adreno 810 validation gates
+
+No release or compatibility claim is allowed until evidence is attached.
+
+## Host gates
+- [ ] Rust formatting, Clippy and unit tests pass.
+- [ ] C ABI header compiles as C11 and C++17.
+- [ ] ABI version and struct-size mismatch tests pass.
+- [ ] No panic may unwind across the C ABI.
+- [ ] No raw Rust pointer ownership is transferred across the ABI.
+
+## Mesa/backend gates
+- [ ] Pin upstream Mesa commit and downstream patches.
+- [ ] Confirm exact Adreno 810 device-table entry and compiler path.
+- [ ] Build ARM64 Android Turnip/Freedreno reproducibly.
+- [ ] Verify KGSL open/query/map/submit/sync against the target kernel.
+- [ ] Verify UBWC formats, cache coherency and memory import/export.
+- [ ] Enumerate Vulkan physical device and query supported features/extensions.
+- [ ] Run available Vulkan conformance and smoke tests.
+
+## Nothing Phone 3a gates
+- [ ] Record OS build, kernel, Vulkan vendor driver and GPU revision.
+- [ ] Vulkan instance/device creation and teardown.
+- [ ] Buffer/image allocation, mapping, import and release stress.
+- [ ] Queue submit, fence/semaphore and cross-queue synchronization stress.
+- [ ] Surface resize/recreation and app background/foreground.
+- [ ] Sustained rendering with thermal and memory telemetry.
+- [ ] Visual regression captures and corruption checks.
+- [ ] Verify game-native resolution/FPS; no forced 90/120 FPS.
+- [ ] Repeated cold launches and process-death recovery.
+
+## Release blockers
+GPU hangs, memory corruption, visual corruption, synchronization failures, device-loss loops or unbounded memory growth block release. Performance tuning cannot waive correctness failures.
