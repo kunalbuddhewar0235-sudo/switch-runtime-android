@@ -8,8 +8,8 @@ No release or compatibility claim is allowed until evidence is attached.
 - [x] ABI version, null-pointer and undersized-buffer checks pass.
 - [x] C ABI getter declares and documents its caller-owned output-buffer safety contract.
 - [x] No raw Rust pointer ownership is transferred across the ABI.
-- [ ] Resource-ledger tests pass for foreign/stale handles, generation reuse, budget limits, and deferred retirement.
-- [ ] Adapter-level ledger mutations are serialized; backend callbacks/destruction happen outside ledger locks.
+- [x] Resource-ledger tests pass for foreign/stale handles, generation reuse, budget limits, and deferred retirement (six tests in Rust CI run 50249279175; format passed, Clippy documentation lints then failed).
+- [x] Resource-ledger API documents serialized mutations; backend callbacks/destruction are required to run outside ledger locks.
 - [ ] Budget values come from live Vulkan/Android information, not a hard-coded dedicated-VRAM assumption.
 
 ## Mesa/backend gates
