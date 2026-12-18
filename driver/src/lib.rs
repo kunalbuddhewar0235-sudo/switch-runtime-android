@@ -28,8 +28,7 @@ impl DriverInfo {
     pub fn bootstrap() -> Self {
         Self {
             abi_version: ABI_VERSION,
-            struct_size: u32::try_from(core::mem::size_of::<Self>())
-                .expect("DriverInfo ABI size must fit in u32"),
+            struct_size: u32::try_from(core::mem::size_of::<Self>()).unwrap_or(u32::MAX),
             status: DriverStatus::BackendUnavailable as u32,
             reserved: 0,
         }
@@ -59,8 +58,8 @@ pub unsafe extern "C" fn peanut_gpu_get_info(out: *mut DriverInfo, out_size: u32
         return DriverStatus::InvalidArgument as u32;
     }
 
-    let required_size = u32::try_from(core::mem::size_of::<DriverInfo>())
-        .expect("DriverInfo ABI size must fit in u32");
+    let required_size =
+        u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX);
     if out_size < required_size {
         return DriverStatus::AbiMismatch as u32;
     }
@@ -82,7 +81,7 @@ mod tests {
         let info = DriverInfo::bootstrap();
         assert_eq!(info.abi_version, ABI_VERSION);
         assert_eq!(
-            usize::try_from(info.struct_size).expect("u32 fits in usize on supported hosts"),
+            usize::try_from(info.struct_size).unwrap_or(usize::MAX),
             core::mem::size_of::<DriverInfo>()
         );
         assert_eq!(info.status, DriverStatus::BackendUnavailable as u32);
@@ -108,13 +107,26 @@ mod tests {
             status: 0,
             reserved: 0,
         };
-        let output_size = u32::try_from(core::mem::size_of::<DriverInfo>())
-            .expect("DriverInfo ABI size must fit in u32");
+        let output_size =
+            u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX);
 
         // SAFETY: output is aligned, writable storage for exactly one DriverInfo.
-        let status = unsafe { peanut_gpu_get_info(&mut output, output_size) };
+        let status = unsafe { peanut_gpu_get_info(&raw mut output, output_size) };
 
         assert_eq!(status, DriverStatus::BackendUnavailable as u32);
         assert_eq!(output, DriverInfo::bootstrap());
+    }
+
+    #[test]
+    fn ffi_rejects_a_buffer_smaller_than_the_abi_structure() {
+        let mut output = DriverInfo::bootstrap();
+        let output_size =
+            u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX) - 1;
+
+        // SAFETY: output is a valid aligned buffer; its declared size is too
+        // small, so the function must reject it without writing.
+        let status = unsafe { peanut_gpu_get_info(&raw mut output, output_size) };
+
+        assert_eq!(status, DriverStatus::AbiMismatch as u32);
     }
 }
