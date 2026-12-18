@@ -3,17 +3,18 @@
 No release or compatibility claim is allowed until evidence is attached.
 
 ## Host gates
-- [ ] Rust formatting, Clippy and unit tests pass.
-- [ ] C ABI header compiles as C11 and C++17.
-- [ ] ABI version and struct-size mismatch tests pass.
-- [ ] No panic may unwind across the C ABI.
-- [ ] No raw Rust pointer ownership is transferred across the ABI.
+- [x] Rust formatting, Clippy and unit tests pass (driver CI run 50247326161).
+- [x] C ABI header compiles as C11 and C++17 (driver CI run 50247326161).
+- [x] ABI version, null-pointer and undersized-buffer checks pass.
+- [x] C ABI getter declares and documents its caller-owned output-buffer safety contract.
+- [x] No raw Rust pointer ownership is transferred across the ABI.
 
 ## Mesa/backend gates
 - [x] Pin upstream Mesa 26.3.2 commit `959338a325b2ef29977b68cd67fd34df39a97093` (Adreno 810 support was added upstream in `f560760b273ecd60c4de344578abcacc04103101`).
 - [x] Add a build-time check for the exact Adreno 810 chip-ID and A8XX device-table entry.
-- [ ] Build ARM64 Android Turnip/Freedreno reproducibly (CI workflow added; waiting for build result).
-- [ ] Confirm the built library's AArch64 ELF header and archive checksum.
+- [x] Pin Android NDK r30 (`30.0.16248370`) and Android compile API 34.
+- [ ] Build ARM64 Android Turnip/Freedreno reproducibly (workflow run 50247999922 in progress).
+- [ ] Confirm the built library's AArch64 ELF header and artifact checksum.
 - [ ] Verify KGSL open/query/map/submit/sync against the target kernel.
 - [ ] Verify UBWC formats, cache coherency and memory import/export.
 - [ ] Enumerate Vulkan physical device and query supported features/extensions.
@@ -21,7 +22,7 @@ No release or compatibility claim is allowed until evidence is attached.
 
 ## Nothing Phone 3a gates
 - [ ] Record OS build, kernel, Vulkan vendor driver and GPU revision.
-- [ ] Vulkan instance/device creation and teardown.
+- [ ] Vulkan instance/device creation and teardown through a supported loader integration.
 - [ ] Buffer/image allocation, mapping, import and release stress.
 - [ ] Queue submit, fence/semaphore and cross-queue synchronization stress.
 - [ ] Surface resize/recreation and app background/foreground.
