@@ -1,0 +1,64 @@
+name: Mesa Turnip Android ARM64 build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "driver/mesa/**"
+      - ".github/workflows/mesa-turnip-android.yml"
+  push:
+    branches: [main, "feature/standalone-adreno810-driver"]
+    paths:
+      - "driver/mesa/**"
+      - ".github/workflows/mesa-turnip-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesa-turnip-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bison flex glslang-tools ninja-build pkg-config \
+            python3-venv libexpat1-dev libzstd-dev zlib1g-dev
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android NDK
+        run: |
+          sdkmanager --install "ndk;30.0.16248370" "platforms;android-34"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_API_LEVEL=34" >> "$GITHUB_ENV"
+
+      - name: Install pinned Python build tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mesa-build-venv"
+          "$RUNNER_TEMP/mesa-build-venv/bin/pip" install --disable-pip-version-check \
+            meson mako packaging pyyaml
+          echo "$RUNNER_TEMP/mesa-build-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Build upstream Mesa Turnip for Android ARM64
+        run: bash driver/mesa/build-android-aarch64.sh
+
+      - name: Upload Android ARM64 Turnip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mesa-26.3.2-turnip-kgsl-android-arm64
+          path: |
+            driver/mesa/out/libvulkan_freedreno.so
+            driver/mesa/out/mesa-build-info.txt
+            driver/mesa/out/sha256sum.txt
+          if-no-files-found: error
+          retention-days: 14
