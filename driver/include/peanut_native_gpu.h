@@ -26,6 +26,11 @@ enum peanut_gpu_status {
 /* Bootstrap diagnostics only; this is not a Vulkan ICD. */
 const char *peanut_gpu_driver_name(void);
 uint32_t peanut_gpu_abi_version(void);
+
+/*
+ * out may be NULL. Otherwise, when out_size is sufficient, it must point to
+ * aligned writable storage for one peanut_gpu_driver_info.
+ */
 uint32_t peanut_gpu_get_info(peanut_gpu_driver_info *out, uint32_t out_size);
 
 #ifdef __cplusplus
