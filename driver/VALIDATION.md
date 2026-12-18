@@ -8,15 +8,15 @@ No release or compatibility claim is allowed until evidence is attached.
 - [x] ABI version, null-pointer and undersized-buffer checks pass.
 - [x] C ABI getter declares and documents its caller-owned output-buffer safety contract.
 - [x] No raw Rust pointer ownership is transferred across the ABI.
-- [x] Resource-ledger tests pass for foreign/stale handles, generation reuse, budget limits, and deferred retirement (six tests in Rust CI run 50249279175; format passed, Clippy documentation lints then failed).
+- [x] Resource-ledger tests pass for foreign/stale handles, generation reuse, budget limits, and deferred retirement (11 Rust tests passed in driver CI run 50249801596).
 - [x] Resource-ledger API documents serialized mutations; backend callbacks/destruction are required to run outside ledger locks.
-- [ ] Budget values come from live Vulkan/Android information, not a hard-coded dedicated-VRAM assumption.
+- [ ] Future adapter uses live Vulkan/Android budget information, not a hard-coded dedicated-VRAM assumption.
 
 ## Mesa/backend gates
 - [x] Pin upstream Mesa 26.3.2 commit `959338a325b2ef29977b68cd67fd34df39a97093` (Adreno 810 support was added upstream in `f560760b273ecd60c4de344578abcacc04103101`).
 - [x] Add a build-time check for the exact Adreno 810 chip-ID and A8XX device-table entry.
 - [x] Pin Android NDK r30 (`30.0.16248370`) and Android compile API 34.
-- [ ] Build ARM64 Android Turnip/Freedreno reproducibly (current workflow run 50248277413 in progress; earlier run 50247999922 was superseded and cancelled).
+- [x] Build ARM64 Android Turnip/Freedreno reproducibly (Mesa workflow run 50248277413 passed).
 - [ ] Confirm the built library's AArch64 ELF header and artifact checksum.
 - [ ] Verify KGSL open/query/map/submit/sync against the target kernel.
 - [ ] Verify UBWC formats, cache coherency and memory import/export.
