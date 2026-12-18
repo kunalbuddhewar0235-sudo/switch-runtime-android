@@ -304,8 +304,7 @@ impl<const N: usize> ResourceLedger<N> {
 
         let mut collected = 0;
         for slot in &mut self.slots {
-            if slot.state == SlotState::Retiring
-                && slot.retire_after_epoch <= self.completed_epoch
+            if slot.state == SlotState::Retiring && slot.retire_after_epoch <= self.completed_epoch
             {
                 self.tracked_bytes = self
                     .tracked_bytes
@@ -332,10 +331,7 @@ impl<const N: usize> ResourceLedger<N> {
     ///
     /// Returns ForeignHandle or StaleHandle when the handle does not identify
     /// a current resource in this ledger.
-    pub fn describe(
-        &self,
-        handle: ResourceHandle,
-    ) -> Result<ResourceRecord, ResourceError> {
+    pub fn describe(&self, handle: ResourceHandle) -> Result<ResourceRecord, ResourceError> {
         let index = self.slot_index(handle)?;
         let slot = self.slots[index];
         Ok(ResourceRecord {
@@ -430,7 +426,10 @@ mod tests {
         let new_handle = ledger.allocate(ResourceKind::Image, 128).unwrap();
         assert_ne!(old_handle, new_handle);
         assert_eq!(ledger.describe(old_handle), Err(ResourceError::StaleHandle));
-        assert_eq!(ledger.describe(new_handle).unwrap().kind, ResourceKind::Image);
+        assert_eq!(
+            ledger.describe(new_handle).unwrap().kind,
+            ResourceKind::Image
+        );
     }
 
     #[test]
