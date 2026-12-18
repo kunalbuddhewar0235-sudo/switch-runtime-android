@@ -14,6 +14,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Verify Rust GPU runtime
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo check --workspace --target aarch64-linux-android --locked
+          printf '#include "peanut_native_gpu.h"\nint main() { return (int)peanut_native_gpu_abi_version(); }\n' | g++ -std=c++20 -Wall -Wextra -Werror -x c++ -fsyntax-only -I graphics-runtime/include -
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

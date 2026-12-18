@@ -1,0 +1,10 @@
+[package]
+name = "peanut-native-gpu"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+description = "Rust userspace graphics runtime foundation for Switch-to-Vulkan translation on Android"
+
+[lib]
+name = "peanut_native_gpu"
+crate-type = ["rlib", "staticlib"]
