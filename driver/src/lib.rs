@@ -58,8 +58,7 @@ pub unsafe extern "C" fn peanut_gpu_get_info(out: *mut DriverInfo, out_size: u32
         return DriverStatus::InvalidArgument as u32;
     }
 
-    let required_size =
-        u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX);
+    let required_size = u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX);
     if out_size < required_size {
         return DriverStatus::AbiMismatch as u32;
     }
@@ -107,8 +106,7 @@ mod tests {
             status: 0,
             reserved: 0,
         };
-        let output_size =
-            u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX);
+        let output_size = u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX);
 
         // SAFETY: output is aligned, writable storage for exactly one DriverInfo.
         let status = unsafe { peanut_gpu_get_info(&raw mut output, output_size) };
@@ -120,8 +118,7 @@ mod tests {
     #[test]
     fn ffi_rejects_a_buffer_smaller_than_the_abi_structure() {
         let mut output = DriverInfo::bootstrap();
-        let output_size =
-            u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX) - 1;
+        let output_size = u32::try_from(core::mem::size_of::<DriverInfo>()).unwrap_or(u32::MAX) - 1;
 
         // SAFETY: output is a valid aligned buffer; its declared size is too
         // small, so the function must reject it without writing.
