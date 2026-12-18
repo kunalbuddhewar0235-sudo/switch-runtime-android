@@ -182,7 +182,7 @@ impl<const N: usize> ResourceLedger<N> {
             .ok_or(ResourceError::Capacity)?;
         let ledger_id = if self.ledger_id == 0 {
             NEXT_LEDGER_ID
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
                     next.checked_add(1)
                 })
                 .map_err(|_| ResourceError::OwnerIdExhausted)?
@@ -247,8 +247,8 @@ impl<const N: usize> ResourceLedger<N> {
 
     /// Moves a live resource into deferred retirement.
     ///
-    /// retire_after_epoch must cover the resource's last recorded use. Its
-    /// bytes remain in tracked_bytes until collect observes completion.
+    /// `retire_after_epoch` must cover the resource's last recorded use. Its
+    /// bytes remain in `tracked_bytes` until `collect` observes completion.
     ///
     /// # Errors
     ///
