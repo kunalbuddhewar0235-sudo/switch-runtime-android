@@ -29,7 +29,7 @@ This milestone only discovers and exchanges capabilities. It does **not** issue 
 
 ## Android permissions and build
 
-The app targets Android API 37 and requests only Bluetooth Scan (with `neverForLocation`), Connect and Advertise at runtime when the peer exchange is started. It does not request location permission.
+The app targets Android API 37. It requests Bluetooth Connect when checking the local controller, then requests Scan (with `neverForLocation`) and Advertise only when the user starts Central/Peripheral mode. It does not request location permission.
 
 GitHub Actions builds and debug-signs the ARM64 APK; no Termux setup or release keystore is required. Download the `le-hdt-manager-arm64-apk` artifact from a successful **LE HDT Manager Android Build** workflow.
 
