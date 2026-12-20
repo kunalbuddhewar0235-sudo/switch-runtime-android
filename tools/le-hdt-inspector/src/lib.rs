@@ -270,10 +270,9 @@ impl HdtInspectorApp {
 }
 
 impl eframe::App for HdtInspectorApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.set_visuals(egui::Visuals::dark());
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.add_space(5.0);
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        ui.ctx().set_visuals(egui::Visuals::dark());
+        ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.heading(egui::RichText::new("LE HDT Manager").strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -369,7 +368,6 @@ impl eframe::App for HdtInspectorApp {
             ui.separator();
             ui.label(egui::RichText::new("v0.2.0 · Read-only controller diagnostics · No firmware changes").small().weak());
             ui.label(egui::RichText::new("HDT is a radio PHY. The app reports Android's controller capability; it cannot manufacture unsupported radio features.").small().weak());
-        });
     }
 }
 
