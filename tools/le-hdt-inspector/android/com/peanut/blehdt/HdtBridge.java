@@ -131,6 +131,20 @@ public final class HdtBridge {
         }
     }
 
+
+    public static synchronized boolean hasConnectPermission(Activity host) {
+        return host.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static synchronized void requestConnectPermission(Activity host) {
+        if (!hasConnectPermission(host)) {
+            host.requestPermissions(
+                    new String[] { Manifest.permission.BLUETOOTH_CONNECT },
+                    REQUEST_CODE);
+        }
+    }
+
     public static synchronized String getStatus() {
         return status;
     }
