@@ -358,7 +358,7 @@ impl HdtInspectorApp {
         ui.add_space(14.0);
         ui.separator();
         ui.heading("Peer-to-peer capability exchange");
-        ui.label("Run LE HDT Manager on both devices. Start one as Peripheral and the other as Central. Discovery, connection and capability exchange use standard Bluetooth LE; HDT is only requested after mutual support is confirmed.");
+        ui.label("Run LE HDT Manager on both devices. Start one as Peripheral and the other as Central. Discovery, connection and capability exchange use standard Bluetooth LE. This milestone does not activate any controller-level Bluetooth 7.0 feature.");
         ui.horizontal_wrapped(|ui| {
             if ui.button("Start as Peripheral").clicked() {
                 self.start_peer_mode(true);
@@ -387,7 +387,7 @@ impl HdtInspectorApp {
 
         ui.add_space(6.0);
         ui.label(egui::RichText::new("The flags are an application-level capability exchange, not controller activation. Android currently supplies only the local HDT PHY result here; PF0, EKS, TAK and CIS/IPU remain Unknown unless a platform API provides authoritative values.").small().weak());
-        ui.label(egui::RichText::new("A preferred HDT PHY request is not proof of HDT operation. Check the TX/RX PHY callback. No HDT request is made when either endpoint reports unsupported or unknown.").small().weak());
+        ui.label(egui::RichText::new("No PHY preference or controller activation is issued in this milestone. TX/RX PHY callbacks are displayed only as passive observations.").small().weak());
 
         if self.peer_started {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
