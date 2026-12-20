@@ -297,7 +297,6 @@ impl HdtInspectorApp {
             report,
             peer_status: "Not started".to_owned(),
             peer_phy_status: "Not requested".to_owned(),
-            remote_capabilities: None,
             negotiated: None,
             peer_started: false,
             last_peer_poll: std::time::Instant::now(),
@@ -344,7 +343,6 @@ impl HdtInspectorApp {
             Err(error) => self.peer_status = format!("Stop failed: {error}"),
         }
         self.peer_started = false;
-        self.remote_capabilities = None;
         self.negotiated = None;
         self.peer_phy_status = "Not requested".to_owned();
     }
