@@ -28,7 +28,7 @@ use_aapt2 = true
 
 [package.metadata.android.sdk]
 min_sdk_version = 31
-target_sdk_version = 36
+target_sdk_version = 37
 
 [package.metadata.android.application]
 label = "LE HDT Manager"
