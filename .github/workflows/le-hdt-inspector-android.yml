@@ -1,0 +1,95 @@
+name: LE HDT Manager Android Build
+
+on:
+  pull_request:
+  push:
+    branches:
+      - feature/le-hdt-inspector
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Test and build ARM64 APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Reassemble source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat \
+            tools/hdt-source/part-01.b64 \
+            tools/hdt-source/part-02.b64 \
+            tools/hdt-source/part-03.b64 \
+            tools/hdt-source/part-04a.b64 \
+            tools/hdt-source/part-04b.b64 \
+            tools/hdt-source/part-04c.b64 \
+            tools/hdt-source/part-04d1.b64 \
+            tools/hdt-source/part-04d2.b64 \
+            tools/hdt-source/part-04d3.b64 \
+            > /tmp/le-hdt-inspector.zip.b64
+          base64 --decode /tmp/le-hdt-inspector.zip.b64 > /tmp/le-hdt-inspector.zip
+          unzip -t /tmp/le-hdt-inspector.zip
+          unzip -q /tmp/le-hdt-inspector.zip -d tools
+          test -f tools/le-hdt-inspector/Cargo.toml
+          test -f tools/le-hdt-inspector/src/lib.rs
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform, build tools and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Install cargo-apk2
+        run: cargo install cargo-apk2 --locked
+
+      - name: Run Rust unit tests
+        working-directory: tools/le-hdt-inspector
+        run: cargo test --lib
+
+      - name: Build ARM64 debug APK
+        working-directory: tools/le-hdt-inspector
+        run: cargo apk2 build --target aarch64-linux-android
+
+      - name: Collect and verify APK
+        working-directory: tools/le-hdt-inspector
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          APK="$(find target -type f -name '*.apk' -print -quit)"
+          test -n "$APK" || { echo 'APK output not found'; exit 1; }
+          cp "$APK" dist/le-hdt-manager-arm64.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose dist/le-hdt-manager-arm64.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging dist/le-hdt-manager-arm64.apk | head -20
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: le-hdt-manager-arm64-apk
+          path: tools/le-hdt-inspector/dist/le-hdt-manager-arm64.apk
+          if-no-files-found: error
+          retention-days: 14
