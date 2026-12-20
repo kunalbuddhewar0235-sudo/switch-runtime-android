@@ -34,11 +34,11 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Install Android platform, build tools and NDK
+      - name: Install Android API 37, build tools and NDK
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;29.0.14206865"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
@@ -59,30 +59,62 @@ jobs:
           echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android31-clang" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
 
-      - name: Install cargo-apk2
-        run: cargo install cargo-apk2 --locked
-
-      - name: Compile Rust unit-test harness for ARM64 Android
+      - name: Run Rust host regression tests
         working-directory: tools/le-hdt-inspector
-        run: cargo test --lib --target aarch64-linux-android --no-run
+        run: cargo test --lib --locked
 
-      - name: Build optimized ARM64 release APK
+      - name: Compile Rust library for Android ARM64
         working-directory: tools/le-hdt-inspector
-        run: cargo apk2 build --release --target aarch64-linux-android
+        run: cargo test --lib --target aarch64-linux-android --no-run --locked
 
-      - name: Collect and verify APK
+      - name: Build Android NativeActivity APK
+        working-directory: tools/le-hdt-inspector
+        run: cargo apk2 build --target aarch64-linux-android --locked
+
+      - name: Compile Android Bluetooth callback bridge to DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-37/android.jar"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          JAVA_CLASSES="$RUNNER_TEMP/hdt-java-classes"
+          DEX_DIR="$RUNNER_TEMP/hdt-dex"
+          mkdir -p "$JAVA_CLASSES" "$DEX_DIR"
+          javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \
+            -d "$JAVA_CLASSES" \
+            tools/le-hdt-inspector/android/com/peanut/blehdt/HdtBridge.java
+          mapfile -t CLASS_FILES < <(find "$JAVA_CLASSES" -name '*.class' -print)
+          test "${#CLASS_FILES[@]}" -gt 0
+          "$BUILD_TOOLS/d8" --release --lib "$ANDROID_JAR" --min-api 31 \
+            --output "$DEX_DIR" "${CLASS_FILES[@]}"
+          test -s "$DEX_DIR/classes.dex"
+
+      - name: Add DEX bridge, align and debug-sign APK
         working-directory: tools/le-hdt-inspector
         shell: bash
         run: |
           set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           mkdir -p dist
           APK="$(find target -type f -name '*.apk' -print -quit)"
-          test -n "$APK" || { echo 'APK output not found'; exit 1; }
-          cp "$APK" dist/le-hdt-manager-arm64.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/le-hdt-manager-arm64.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/le-hdt-manager-arm64.apk | head -20
+          test -n "$APK" || { echo 'cargo-apk2 APK output not found'; exit 1; }
+          cp "$APK" "$RUNNER_TEMP/hdt-unsigned.apk"
+          zip -d "$RUNNER_TEMP/hdt-unsigned.apk" classes.dex 'META-INF/*' >/dev/null 2>&1 || true
+          (cd "$RUNNER_TEMP/hdt-dex" && zip -q "$RUNNER_TEMP/hdt-unsigned.apk" classes.dex)
+          "$BUILD_TOOLS/zipalign" -f 4 "$RUNNER_TEMP/hdt-unsigned.apk" "$RUNNER_TEMP/hdt-aligned.apk"
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/le-hdt-debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=LE HDT Manager Debug,O=Peanut,C=IN"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$RUNNER_TEMP/le-hdt-debug.keystore" --ks-pass pass:android \
+            --key-pass pass:android --out dist/le-hdt-manager-arm64.apk \
+            "$RUNNER_TEMP/hdt-aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose dist/le-hdt-manager-arm64.apk
+          "$BUILD_TOOLS/aapt" dump badging dist/le-hdt-manager-arm64.apk | head -25
+          unzip -l dist/le-hdt-manager-arm64.apk | grep -E 'classes.dex|lib/arm64-v8a/'
 
-      - name: Upload installable APK
+      - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
           name: le-hdt-manager-arm64-apk
