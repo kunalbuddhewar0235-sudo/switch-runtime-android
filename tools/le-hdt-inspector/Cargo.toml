@@ -34,3 +34,10 @@ target_sdk_version = 36
 label = "LE HDT Manager"
 debuggable = false
 theme = "@android:style/Theme.Material.NoActionBar"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
