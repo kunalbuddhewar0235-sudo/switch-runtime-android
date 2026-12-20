@@ -60,17 +60,17 @@ pub enum HdtSupport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CapabilityRecord {
     /// Bits for which this endpoint has an authoritative local answer.
-    pub known: FeatureFlags,
+    known: FeatureFlags,
     /// Bits positively confirmed as supported; must be a subset of `known`.
-    pub supported: FeatureFlags,
+    supported: FeatureFlags,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NegotiatedCapabilities {
     /// A feature is known-negotiable only when both endpoints know its state.
-    pub known: FeatureFlags,
+    known: FeatureFlags,
     /// Positive intersection of local and peer support, restricted to known.
-    pub supported: FeatureFlags,
+    supported: FeatureFlags,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +114,14 @@ impl CapabilityRecord {
         } else {
             Some(self.supported.contains(flag))
         }
+    }
+
+    pub const fn known_features(&self) -> FeatureFlags {
+        self.known
+    }
+
+    pub const fn supported_features(&self) -> FeatureFlags {
+        self.supported
     }
 
     pub fn encode(&self) -> [u8; WIRE_SIZE] {
