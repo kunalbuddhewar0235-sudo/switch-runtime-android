@@ -13,6 +13,7 @@ enum HdtCapability {
     Supported,
     NotSupported,
     BluetoothDisabled,
+    PermissionRequired,
     ApiTooOld,
     AdapterUnavailable,
     UnknownStatus(i32),
@@ -116,6 +117,20 @@ fn query_android_hdt(
             android_release,
             api_level,
             capability: HdtCapability::ApiTooOld,
+            le_2m: None,
+            le_coded: None,
+            extended_advertising: None,
+        });
+    }
+
+    if !android_peer::has_connect_permission(app)? {
+        android_peer::request_connect_permission(app)?;
+        return Ok(ProbeReport {
+            model,
+            hardware,
+            android_release,
+            api_level,
+            capability: HdtCapability::PermissionRequired,
             le_2m: None,
             le_coded: None,
             extended_advertising: None,
@@ -433,6 +448,10 @@ impl eframe::App for HdtInspectorApp {
                             HdtCapability::BluetoothDisabled => {
                                 ui.colored_label(egui::Color32::YELLOW, egui::RichText::new("BLUETOOTH OFF").size(25.0).strong());
                                 ui.label("Turn Bluetooth on in Android Settings, then refresh the check.");
+                            }
+                            HdtCapability::PermissionRequired => {
+                                ui.colored_label(egui::Color32::YELLOW, egui::RichText::new("BLUETOOTH CONNECT PERMISSION REQUIRED").size(20.0).strong());
+                                ui.label("Grant Nearby devices / Bluetooth Connect permission in the Android prompt, then refresh the controller check.");
                             }
                             HdtCapability::ApiTooOld => {
                                 ui.colored_label(egui::Color32::YELLOW, egui::RichText::new("ANDROID API TOO OLD").size(22.0).strong());
