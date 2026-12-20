@@ -80,6 +80,7 @@ pub enum DecodeError {
     UnsupportedVersion,
     UnknownFlags,
     SupportedButUnknown,
+    MissingDependency,
     ReservedNonZero,
 }
 
@@ -87,6 +88,11 @@ impl CapabilityRecord {
     pub fn new(known: FeatureFlags, supported: FeatureFlags) -> Result<Self, DecodeError> {
         if supported.bits() & !known.bits() != 0 {
             return Err(DecodeError::SupportedButUnknown);
+        }
+        if supported.contains(FeatureFlags::HDT_PACKET_FORMAT_0)
+            && !supported.contains(FeatureFlags::HDT_PHY)
+        {
+            return Err(DecodeError::MissingDependency);
         }
         Ok(Self { known, supported })
     }
@@ -145,17 +151,13 @@ impl CapabilityRecord {
 
     pub fn negotiate(&self, peer: &Self) -> NegotiatedCapabilities {
         let known = self.known.intersection(peer.known);
-        let mut supported = self
+        let supported = self
             .supported
             .intersection(peer.supported)
             .intersection(known);
 
-        // PF0 is an HDT packet format and cannot be selected without a mutually
-        // supported HDT PHY.
-        if !supported.contains(FeatureFlags::HDT_PHY) {
-            supported = supported.without(FeatureFlags::HDT_PACKET_FORMAT_0);
-        }
-
+        // Both records enforce PF0 -> HDT PHY, so an intersection that
+        // includes PF0 necessarily includes a mutual HDT PHY as well.
         NegotiatedCapabilities { known, supported }
     }
 }
@@ -230,20 +232,24 @@ mod tests {
     }
 
     #[test]
-    fn packet_format_zero_is_cleared_without_mutual_hdt() {
+    fn packet_format_zero_requires_hdt_support_in_each_record() {
+        assert_eq!(
+            CapabilityRecord::new(
+                FeatureFlags::HDT_PHY.union(FeatureFlags::HDT_PACKET_FORMAT_0),
+                FeatureFlags::HDT_PACKET_FORMAT_0,
+            ),
+            Err(DecodeError::MissingDependency)
+        );
+
         let local = CapabilityRecord::new(
+            FeatureFlags::ALL,
             FeatureFlags::HDT_PHY.union(FeatureFlags::HDT_PACKET_FORMAT_0),
-            FeatureFlags::HDT_PACKET_FORMAT_0,
         )
         .unwrap();
-        let peer = CapabilityRecord::new(
-            FeatureFlags::HDT_PHY.union(FeatureFlags::HDT_PACKET_FORMAT_0),
-            FeatureFlags::HDT_PACKET_FORMAT_0,
-        )
-        .unwrap();
+        let peer = CapabilityRecord::new(FeatureFlags::ALL, FeatureFlags::HDT_PHY).unwrap();
         let negotiated = local.negotiate(&peer);
 
-        assert_eq!(negotiated.state(FeatureFlags::HDT_PHY), Some(false));
+        assert_eq!(negotiated.state(FeatureFlags::HDT_PHY), Some(true));
         assert_eq!(negotiated.state(FeatureFlags::HDT_PACKET_FORMAT_0), Some(false));
     }
 
@@ -252,6 +258,13 @@ mod tests {
         assert_eq!(
             CapabilityRecord::new(FeatureFlags::HDT_PHY, FeatureFlags::EKS),
             Err(DecodeError::SupportedButUnknown)
+        );
+        assert_eq!(
+            CapabilityRecord::new(
+                FeatureFlags::HDT_PHY.union(FeatureFlags::HDT_PACKET_FORMAT_0),
+                FeatureFlags::HDT_PACKET_FORMAT_0
+            ),
+            Err(DecodeError::MissingDependency)
         );
 
         let valid = CapabilityRecord::new(FeatureFlags::ALL, FeatureFlags::ALL).unwrap();
