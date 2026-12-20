@@ -2,12 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.peanut.blehdt">
 
-    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36" />
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
     <application
         android:allowBackup="false"
-        android:hasCode="false"
+        android:hasCode="true"
         android:label="LE HDT Manager"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
