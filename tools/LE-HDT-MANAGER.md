@@ -1,20 +1,24 @@
-# LE HDT Manager in this repository
+# LE HDT Manager
 
-This is a standalone Rust-native Android utility for checking the local Bluetooth controller's Bluetooth LE High Data Throughput capability.
+A Rust-native Android utility for local LE HDT capability discovery and peer-to-peer feature-capability exchange.
 
-## No Termux required
+## Current milestone
 
-The GitHub Actions workflow `.github/workflows/le-hdt-inspector-android.yml` assembles the source archive, runs Rust unit tests, builds an ARM64 Android debug APK, verifies its APK signature, and uploads it as the artifact `le-hdt-manager-arm64-apk`.
+- Android API 37+ local HDT status query.
+- Rust capability model for HDT PHY, HDT Packet Format 0, EKS, TAK and CIS parameter-update (IPU).
+- Strict 12-byte versioned GATT capability record; validates magic, version, length, reserved bits, known flags and supported-subset-of-known.
+- A Central/Peripheral flow exchanges capability records over standard LE GATT.
+- Rust computes the intersection of only mutually known and positively supported features.
+- Unknown local features remain Unknown even when the peer advertises them.
 
-After the workflow succeeds:
-1. Open the repository's **Actions** tab.
-2. Open **LE HDT Manager Android Build** and select the successful run.
-3. Download the **le-hdt-manager-arm64-apk** artifact.
-4. Extract the ZIP on the phone and install `le-hdt-manager-arm64.apk`.
-5. Launch **LE HDT Manager** and tap **Refresh controller capability**.
+## Two-device operation
 
-The APK is debug-signed for testing, not Play Store distribution. Android may ask you to allow installation from the browser or file manager you used to download it.
+Install the same debug APK on two phones. Start **Peripheral** on one and **Central** on the other. Grant the requested Bluetooth Scan, Connect and Advertise permissions on both. The Central finds the service, connects, reads the Peripheral record and writes its own record. Both sides then show mutual capability state.
 
-## Scope of this first build
+## Activation boundary
 
-The app performs a read-only capability check using Android's public API. It does not request Bluetooth scanning or connection permissions, and it does not scan, pair, connect, transfer files, alter controller firmware, or unlock unsupported radio features. A supported result only establishes local controller capability; a second HDT-capable peer is still required for an actual HDT link.
+This build exchanges application-level capability metadata only. It does not activate the HDT PHY, set a preferred PHY, perform Link Layer HDT configuration, activate EKS/TAK security procedures, establish a CIS or execute IPU. Those remain future platform-integration tasks. On the Nothing Phone (3a), a local result of HDT unsupported remains known-unsupported; software cannot add the missing radio PHY.
+
+## Build
+
+The `LE HDT Manager Android Build` workflow runs host Rust regression tests, compiles Rust for Android ARM64, builds the NativeActivity APK, compiles the thin Java callback shim into DEX, aligns and debug-signs the APK, verifies its signature and uploads `le-hdt-manager-arm64-apk`.
