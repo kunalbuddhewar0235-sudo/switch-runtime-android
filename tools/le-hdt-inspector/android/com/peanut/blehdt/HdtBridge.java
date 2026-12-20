@@ -219,6 +219,8 @@ public final class HdtBridge {
         int supported = (bytes[8] & 0xff) | ((bytes[9] & 0xff) << 8);
         if ((known & ~0x001f) != 0 || (supported & ~0x001f) != 0) return false;
         if ((supported & ~known) != 0) return false;
+        // Packet Format 0 is an HDT format and depends on the HDT PHY.
+        if ((supported & (1 << 1)) != 0 && (supported & (1 << 0)) == 0) return false;
         return bytes[10] == 0 && bytes[11] == 0;
     }
 
