@@ -135,6 +135,33 @@ pub fn stop(app: &AndroidApp) -> Result<(), String> {
     })
 }
 
+
+pub fn has_connect_permission(app: &AndroidApp) -> Result<bool, String> {
+    with_bridge(app, |env, class, activity| {
+        env.call_static_method(
+            class,
+            "hasConnectPermission",
+            "(Landroid/app/Activity;)Z",
+            &[JValue::Object(activity)],
+        )
+        .and_then(|value| value.z())
+        .map_err(|error| format!("Could not check Bluetooth Connect permission: {error}"))
+    })
+}
+
+pub fn request_connect_permission(app: &AndroidApp) -> Result<(), String> {
+    with_bridge(app, |env, class, activity| {
+        env.call_static_method(
+            class,
+            "requestConnectPermission",
+            "(Landroid/app/Activity;)V",
+            &[JValue::Object(activity)],
+        )
+        .map_err(|error| format!("Could not request Bluetooth Connect permission: {error}"))?;
+        Ok(())
+    })
+}
+
 pub fn hdt_support_from_status(status: super::HdtCapability) -> HdtSupport {
     match status {
         super::HdtCapability::Supported => HdtSupport::Supported,
