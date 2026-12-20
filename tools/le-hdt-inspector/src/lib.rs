@@ -1,12 +1,16 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use eframe::egui;
+mod capability;
+#[cfg(target_os = "android")]
+mod android_peer;
+
+use capability::{CapabilityRecord, FeatureFlags, HdtSupport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HdtCapability {
     Supported,
     NotSupported,
-    NotConfigured,
     BluetoothDisabled,
     ApiTooOld,
     AdapterUnavailable,
@@ -29,7 +33,7 @@ struct ProbeReport {
 struct StatusCodes {
     supported: i32,
     not_supported: i32,
-    not_configured: i32,
+    error_unknown: i32,
     bluetooth_disabled: i32,
 }
 
@@ -38,8 +42,6 @@ fn map_hdt_status(status: i32, codes: StatusCodes) -> HdtCapability {
         HdtCapability::Supported
     } else if status == codes.not_supported {
         HdtCapability::NotSupported
-    } else if status == codes.not_configured {
-        HdtCapability::NotConfigured
     } else if status == codes.bluetooth_disabled {
         HdtCapability::BluetoothDisabled
     } else {
@@ -199,10 +201,10 @@ fn query_android_hdt(
         .get_static_field(&status_class, "FEATURE_NOT_SUPPORTED", "I")
         .and_then(|v| v.i())
         .map_err(|e| format!("Could not read FEATURE_NOT_SUPPORTED: {e}"))?;
-    let not_configured = env
-        .get_static_field(&status_class, "FEATURE_NOT_CONFIGURED", "I")
+    let error_unknown = env
+        .get_static_field(&status_class, "ERROR_UNKNOWN", "I")
         .and_then(|v| v.i())
-        .map_err(|e| format!("Could not read FEATURE_NOT_CONFIGURED: {e}"))?;
+        .map_err(|e| format!("Could not read ERROR_UNKNOWN: {e}"))?;
     let bluetooth_disabled = env
         .get_static_field(&status_class, "ERROR_BLUETOOTH_NOT_ENABLED", "I")
         .and_then(|v| v.i())
@@ -211,7 +213,7 @@ fn query_android_hdt(
     let capability = map_hdt_status(status, StatusCodes {
         supported,
         not_supported,
-        not_configured,
+        error_unknown,
         bluetooth_disabled,
     });
 
@@ -252,13 +254,34 @@ struct HdtInspectorApp {
     #[cfg(target_os = "android")]
     android_app: winit::platform::android::activity::AndroidApp,
     report: Result<ProbeReport, String>,
+    #[cfg(target_os = "android")]
+    peer_status: String,
+    #[cfg(target_os = "android")]
+    peer_phy_status: String,
+    #[cfg(target_os = "android")]
+    remote_capabilities: Option<CapabilityRecord>,
+    #[cfg(target_os = "android")]
+    negotiated: Option<capability::NegotiatedCapabilities>,
+    #[cfg(target_os = "android")]
+    peer_started: bool,
+    #[cfg(target_os = "android")]
+    last_peer_poll: std::time::Instant,
 }
 
 impl HdtInspectorApp {
     #[cfg(target_os = "android")]
     fn new(app: winit::platform::android::activity::AndroidApp) -> Self {
         let report = query_android_hdt(&app);
-        Self { android_app: app, report }
+        Self {
+            android_app: app,
+            report,
+            peer_status: "Not started".to_owned(),
+            peer_phy_status: "Not requested".to_owned(),
+            remote_capabilities: None,
+            negotiated: None,
+            peer_started: false,
+            last_peer_poll: std::time::Instant::now(),
+        }
     }
 
     fn refresh(&mut self) {
@@ -267,11 +290,119 @@ impl HdtInspectorApp {
             self.report = query_android_hdt(&self.android_app);
         }
     }
+
+    #[cfg(target_os = "android")]
+    fn local_capability_record(&self) -> CapabilityRecord {
+        let support = match &self.report {
+            Ok(report) => android_peer::hdt_support_from_status(report.capability),
+            Err(_) => HdtSupport::Unknown,
+        };
+        CapabilityRecord::from_hdt_support(support)
+    }
+
+    #[cfg(target_os = "android")]
+    fn start_peer_mode(&mut self, peripheral: bool) {
+        let local = self.local_capability_record();
+        match android_peer::start(&self.android_app, peripheral, &local) {
+            Ok(status) => {
+                self.peer_status = status;
+                self.peer_started = true;
+                self.remote_capabilities = None;
+                self.negotiated = None;
+                self.peer_phy_status = "Not requested".to_owned();
+            }
+            Err(error) => {
+                self.peer_status = format!("Could not start peer mode: {error}");
+                self.peer_started = false;
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn stop_peer_mode(&mut self) {
+        match android_peer::stop(&self.android_app) {
+            Ok(()) => self.peer_status = "Stopped".to_owned(),
+            Err(error) => self.peer_status = format!("Stop failed: {error}"),
+        }
+        self.peer_started = false;
+        self.remote_capabilities = None;
+        self.negotiated = None;
+        self.peer_phy_status = "Not requested".to_owned();
+    }
+
+    #[cfg(target_os = "android")]
+    fn poll_peer_state(&mut self) {
+        if !self.peer_started
+            || self.last_peer_poll.elapsed() < std::time::Duration::from_millis(500)
+        {
+            return;
+        }
+        self.last_peer_poll = std::time::Instant::now();
+        self.peer_status = android_peer::status(&self.android_app)
+            .unwrap_or_else(|error| format!("Status unavailable: {error}"));
+        self.peer_phy_status = android_peer::phy_status(&self.android_app)
+            .unwrap_or_else(|error| format!("PHY status unavailable: {error}"));
+        match android_peer::remote_capabilities(&self.android_app) {
+            Ok(remote) => {
+                self.negotiated = remote.map(|peer| self.local_capability_record().negotiate(&peer));
+                self.remote_capabilities = remote;
+            }
+            Err(error) => {
+                self.peer_status = format!("{} · peer record error: {error}", self.peer_status);
+                self.remote_capabilities = None;
+                self.negotiated = None;
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn peer_ui(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(14.0);
+        ui.separator();
+        ui.heading("Peer-to-peer capability exchange");
+        ui.label("Run LE HDT Manager on both devices. Start one as Peripheral and the other as Central. Discovery, connection and capability exchange use standard Bluetooth LE; HDT is only requested after mutual support is confirmed.");
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Start as Peripheral").clicked() {
+                self.start_peer_mode(true);
+            }
+            if ui.button("Start as Central").clicked() {
+                self.start_peer_mode(false);
+            }
+            if ui.button("Stop").clicked() {
+                self.stop_peer_mode();
+            }
+        });
+        ui.label(format!("Peer state: {}", self.peer_status));
+        ui.label(format!("Active PHY callback: {}", self.peer_phy_status));
+
+        if let Some(negotiated) = self.negotiated {
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new("MUTUAL CAPABILITIES").small().weak());
+            feature_row(ui, "HDT PHY", negotiated.state(FeatureFlags::HDT_PHY));
+            feature_row(ui, "HDT Packet Format 0", negotiated.state(FeatureFlags::HDT_PACKET_FORMAT_0));
+            feature_row(ui, "Encryption Key Schedule (EKS)", negotiated.state(FeatureFlags::EKS));
+            feature_row(ui, "Transient Authentication Key (TAK)", negotiated.state(FeatureFlags::TAK));
+            feature_row(ui, "CIS parameter update (IPU)", negotiated.state(FeatureFlags::CIS_PARAMETER_UPDATE));
+        } else {
+            ui.label("Peer capabilities: not received yet.");
+        }
+
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("The flags are an application-level capability exchange, not controller activation. Android currently supplies only the local HDT PHY result here; PF0, EKS, TAK and CIS/IPU remain Unknown unless a platform API provides authoritative values.").small().weak());
+        ui.label(egui::RichText::new("A preferred HDT PHY request is not proof of HDT operation. Check the TX/RX PHY callback. No HDT request is made when either endpoint reports unsupported or unknown.").small().weak());
+
+        if self.peer_started {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        }
+    }
+
 }
 
 impl eframe::App for HdtInspectorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         ui.ctx().set_visuals(egui::Visuals::dark());
+        #[cfg(target_os = "android")]
+        self.poll_peer_state();
         ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.heading(egui::RichText::new("LE HDT Manager").strong());
@@ -300,10 +431,6 @@ impl eframe::App for HdtInspectorApp {
                             HdtCapability::NotSupported => {
                                 ui.colored_label(egui::Color32::LIGHT_RED, egui::RichText::new("HDT NOT SUPPORTED").size(25.0).strong());
                                 ui.label("The local Bluetooth controller reports that it does not support the HDT PHY.");
-                            }
-                            HdtCapability::NotConfigured => {
-                                ui.colored_label(egui::Color32::YELLOW, egui::RichText::new("HDT NOT CONFIGURED").size(25.0).strong());
-                                ui.label("Android knows about HDT but the controller's capability is not configured or reported yet.");
                             }
                             HdtCapability::BluetoothDisabled => {
                                 ui.colored_label(egui::Color32::YELLOW, egui::RichText::new("BLUETOOTH OFF").size(25.0).strong());
@@ -347,9 +474,6 @@ impl eframe::App for HdtInspectorApp {
                         HdtCapability::NotSupported => {
                             ui.label("This app cannot add HDT modulation to unsupported radio hardware. Standard BLE remains available. An external radio would need its own Android host/controller integration; USB-C alone does not make it usable as an HDT controller.");
                         }
-                        HdtCapability::NotConfigured => {
-                            ui.label("Repeat the check after a system update or Bluetooth restart. Do not treat this state as supported.");
-                        }
                         _ => {
                             ui.label("Resolve the status shown above and refresh. This build does not scan, pair, connect, change radio settings or transfer files.");
                         }
@@ -364,9 +488,12 @@ impl eframe::App for HdtInspectorApp {
                 }
             }
 
+            #[cfg(target_os = "android")]
+            self.peer_ui(ui);
+
             ui.add_space(12.0);
             ui.separator();
-            ui.label(egui::RichText::new("v0.2.0 · Read-only controller diagnostics · No firmware changes").small().weak());
+            ui.label(egui::RichText::new("v0.3.0 · Rust capability model · Android BLE GATT peer exchange").small().weak());
             ui.label(egui::RichText::new("HDT is a radio PHY. The app reports Android's controller capability; it cannot manufacture unsupported radio features.").small().weak());
     }
 }
@@ -421,7 +548,7 @@ mod tests {
     const CODES: StatusCodes = StatusCodes {
         supported: 10,
         not_supported: 11,
-        not_configured: 30,
+        error_unknown: 30,
         bluetooth_disabled: 1,
     };
 
@@ -429,7 +556,7 @@ mod tests {
     fn maps_all_documented_hdt_statuses() {
         assert_eq!(map_hdt_status(10, CODES), HdtCapability::Supported);
         assert_eq!(map_hdt_status(11, CODES), HdtCapability::NotSupported);
-        assert_eq!(map_hdt_status(30, CODES), HdtCapability::NotConfigured);
+        assert_eq!(map_hdt_status(30, CODES), HdtCapability::UnknownStatus(30));
         assert_eq!(map_hdt_status(1, CODES), HdtCapability::BluetoothDisabled);
     }
 
@@ -439,7 +566,26 @@ mod tests {
     }
 
     #[test]
+    fn android_error_unknown_is_not_misreported_as_not_supported() {
+        assert_eq!(map_hdt_status(CODES.error_unknown, CODES), HdtCapability::UnknownStatus(CODES.error_unknown));
+    }
+
+    #[test]
     fn supported_and_not_supported_are_never_conflated() {
         assert_ne!(map_hdt_status(10, CODES), map_hdt_status(11, CODES));
     }
+}
+
+#[cfg(target_os = "android")]
+fn feature_row(ui: &mut egui::Ui, label: &str, state: Option<bool>) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            match state {
+                Some(true) => ui.colored_label(egui::Color32::LIGHT_GREEN, "MUTUALLY SUPPORTED"),
+                Some(false) => ui.colored_label(egui::Color32::LIGHT_RED, "NOT MUTUALLY SUPPORTED"),
+                None => ui.colored_label(egui::Color32::GRAY, "UNKNOWN"),
+            };
+        });
+    });
 }
