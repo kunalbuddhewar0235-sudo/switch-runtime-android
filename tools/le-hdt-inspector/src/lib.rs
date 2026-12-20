@@ -467,13 +467,13 @@ impl eframe::App for HdtInspectorApp {
                     ui.heading("What this result means");
                     match report.capability {
                         HdtCapability::Supported => {
-                            ui.label("The phone's local controller supports HDT. A second HDT-capable device is still required. The next development stage can test peer discovery, GATT connection and an HDT PHY preference, then verify the actual PHY callback.");
+                            ui.label("The local controller reports HDT capability. This milestone exchanges that result with a peer over standard LE; controller-level HDT activation is intentionally deferred.");
                         }
                         HdtCapability::NotSupported => {
-                            ui.label("This app cannot add HDT modulation to unsupported radio hardware. Standard BLE remains available. An external radio would need its own Android host/controller integration; USB-C alone does not make it usable as an HDT controller.");
+                            ui.label("This app cannot add HDT modulation to unsupported radio hardware. Standard LE remains available, and the capability record will advertise HDT as known-unsupported. Controller-level activation is not attempted.");
                         }
                         _ => {
-                            ui.label("Resolve the status shown above and refresh. This build does not scan, pair, connect, change radio settings or transfer files.");
+                            ui.label("Resolve the status shown above and refresh. Peer discovery and GATT exchange are available separately and require explicit Bluetooth permissions.");
                         }
                     }
                 }
@@ -482,7 +482,7 @@ impl eframe::App for HdtInspectorApp {
                         ui.colored_label(egui::Color32::LIGHT_RED, egui::RichText::new("CAPABILITY CHECK FAILED").strong());
                         ui.label(error);
                     });
-                    ui.label("Refresh after checking that Android Bluetooth is available. This inspector does not request device discovery or connection permissions.");
+                    ui.label("Refresh after checking Android Bluetooth. Starting peer exchange requests Bluetooth Scan, Connect and Advertise permissions; location permission is not requested.");
                 }
             }
 
