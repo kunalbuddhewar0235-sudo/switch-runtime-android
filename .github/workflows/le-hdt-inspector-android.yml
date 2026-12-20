@@ -66,9 +66,9 @@ jobs:
         working-directory: tools/le-hdt-inspector
         run: cargo test --lib --target aarch64-linux-android --no-run
 
-      - name: Build ARM64 debug APK
+      - name: Build optimized ARM64 release APK
         working-directory: tools/le-hdt-inspector
-        run: cargo apk2 build --target aarch64-linux-android
+        run: cargo apk2 build --release --target aarch64-linux-android
 
       - name: Collect and verify APK
         working-directory: tools/le-hdt-inspector
