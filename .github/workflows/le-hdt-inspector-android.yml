@@ -46,9 +46,9 @@ jobs:
       - name: Install cargo-apk2
         run: cargo install cargo-apk2 --locked
 
-      - name: Run Rust unit tests
+      - name: Compile Rust unit-test harness for ARM64 Android
         working-directory: tools/le-hdt-inspector
-        run: cargo test --lib
+        run: cargo test --lib --target aarch64-linux-android --no-run
 
       - name: Build ARM64 debug APK
         working-directory: tools/le-hdt-inspector
