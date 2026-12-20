@@ -59,17 +59,20 @@ jobs:
           echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android31-clang" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
 
+      - name: Install cargo-apk2
+        run: cargo install cargo-apk2 --locked
+
       - name: Run Rust host regression tests
         working-directory: tools/le-hdt-inspector
-        run: cargo test --lib --locked
+        run: cargo test --lib
 
       - name: Compile Rust library for Android ARM64
         working-directory: tools/le-hdt-inspector
-        run: cargo test --lib --target aarch64-linux-android --no-run --locked
+        run: cargo test --lib --target aarch64-linux-android --no-run
 
       - name: Build Android NativeActivity APK
         working-directory: tools/le-hdt-inspector
-        run: cargo apk2 build --target aarch64-linux-android --locked
+        run: cargo apk2 build --target aarch64-linux-android
 
       - name: Compile Android Bluetooth callback bridge to DEX
         shell: bash
