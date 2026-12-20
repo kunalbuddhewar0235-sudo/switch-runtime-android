@@ -1,5 +1,6 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
+#[cfg(target_os = "android")]
 use eframe::egui;
 mod capability;
 #[cfg(target_os = "android")]
@@ -19,6 +20,7 @@ enum HdtCapability {
     UnknownStatus(i32),
 }
 
+#[cfg(target_os = "android")]
 #[derive(Clone, Debug)]
 struct ProbeReport {
     model: String,
@@ -268,6 +270,7 @@ fn query_bool(
     }
 }
 
+#[cfg(target_os = "android")]
 struct HdtInspectorApp {
     #[cfg(target_os = "android")]
     android_app: winit::platform::android::activity::AndroidApp,
@@ -284,6 +287,7 @@ struct HdtInspectorApp {
     last_peer_poll: std::time::Instant,
 }
 
+#[cfg(target_os = "android")]
 impl HdtInspectorApp {
     #[cfg(target_os = "android")]
     fn new(app: winit::platform::android::activity::AndroidApp) -> Self {
@@ -411,6 +415,7 @@ impl HdtInspectorApp {
 
 }
 
+#[cfg(target_os = "android")]
 impl eframe::App for HdtInspectorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         ui.ctx().set_visuals(egui::Visuals::dark());
@@ -515,12 +520,14 @@ impl eframe::App for HdtInspectorApp {
     }
 }
 
+#[cfg(target_os = "android")]
 fn detail_row(ui: &mut egui::Ui, label: &str, value: &str) {
     ui.label(egui::RichText::new(label).weak());
     ui.label(value);
     ui.end_row();
 }
 
+#[cfg(target_os = "android")]
 fn capability_row(ui: &mut egui::Ui, label: &str, value: Option<bool>) {
     ui.horizontal(|ui| {
         ui.label(label);
