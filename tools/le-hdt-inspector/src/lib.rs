@@ -324,8 +324,10 @@ impl HdtInspectorApp {
         let local = self.local_capability_record();
         match android_peer::start(&self.android_app, peripheral, &local) {
             Ok(status) => {
+                self.peer_started = status.starts_with("Peripheral starting:")
+                    || status.starts_with("Peripheral advertising")
+                    || status.starts_with("Central scanning for");
                 self.peer_status = status;
-                self.peer_started = true;
                 self.negotiated = None;
                 self.peer_phy_status = "Not requested".to_owned();
             }
@@ -411,6 +413,15 @@ impl HdtInspectorApp {
         }
     }
 
+}
+
+
+#[cfg(target_os = "android")]
+impl Drop for HdtInspectorApp {
+    fn drop(&mut self) {
+        let _ = android_peer::stop(&self.android_app);
+        self.peer_started = false;
+    }
 }
 
 #[cfg(target_os = "android")]
