@@ -19,7 +19,7 @@ Rust-native Android LE HDT capability inspector and peer-to-peer capability exch
 4. The Central scans for the app's standard LE service UUID, connects, reads the Peripheral's capability record, then writes its own record.
 5. Both sides display the Rust-computed mutual capability states.
 
-Use two phones for the actual peer exchange. This GATT record is application metadata, not a Bluetooth SIG controller capability negotiation.
+Use two phones for the actual peer exchange. This GATT record is application metadata, not a Bluetooth SIG controller capability negotiation. It is not authenticated by this demo and must not be used for security or trust decisions.
 
 ## Feature and activation boundary
 
