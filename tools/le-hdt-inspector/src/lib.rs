@@ -5,6 +5,7 @@ mod capability;
 #[cfg(target_os = "android")]
 mod android_peer;
 
+#[cfg(target_os = "android")]
 use capability::{CapabilityRecord, FeatureFlags, HdtSupport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +45,8 @@ fn map_hdt_status(status: i32, codes: StatusCodes) -> HdtCapability {
         HdtCapability::NotSupported
     } else if status == codes.bluetooth_disabled {
         HdtCapability::BluetoothDisabled
+    } else if status == codes.error_unknown {
+        HdtCapability::UnknownStatus(status)
     } else {
         HdtCapability::UnknownStatus(status)
     }
@@ -259,8 +262,6 @@ struct HdtInspectorApp {
     #[cfg(target_os = "android")]
     peer_phy_status: String,
     #[cfg(target_os = "android")]
-    remote_capabilities: Option<CapabilityRecord>,
-    #[cfg(target_os = "android")]
     negotiated: Option<capability::NegotiatedCapabilities>,
     #[cfg(target_os = "android")]
     peer_started: bool,
@@ -307,7 +308,6 @@ impl HdtInspectorApp {
             Ok(status) => {
                 self.peer_status = status;
                 self.peer_started = true;
-                self.remote_capabilities = None;
                 self.negotiated = None;
                 self.peer_phy_status = "Not requested".to_owned();
             }
@@ -345,11 +345,9 @@ impl HdtInspectorApp {
         match android_peer::remote_capabilities(&self.android_app) {
             Ok(remote) => {
                 self.negotiated = remote.map(|peer| self.local_capability_record().negotiate(&peer));
-                self.remote_capabilities = remote;
             }
             Err(error) => {
                 self.peer_status = format!("{} · peer record error: {error}", self.peer_status);
-                self.remote_capabilities = None;
                 self.negotiated = None;
             }
         }
