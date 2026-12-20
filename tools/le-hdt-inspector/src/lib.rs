@@ -396,7 +396,7 @@ impl HdtInspectorApp {
             feature_row(ui, "HDT PHY", negotiated.state(FeatureFlags::HDT_PHY));
             feature_row(ui, "HDT Packet Format 0", negotiated.state(FeatureFlags::HDT_PACKET_FORMAT_0));
             feature_row(ui, "Encryption Key Schedule (EKS)", negotiated.state(FeatureFlags::EKS));
-            feature_row(ui, "Transient Authentication Key (TAK)", negotiated.state(FeatureFlags::TAK));
+            feature_row(ui, "Transient Application Key (TAK)", negotiated.state(FeatureFlags::TAK));
             feature_row(ui, "CIS parameter update (IPU)", negotiated.state(FeatureFlags::CIS_PARAMETER_UPDATE));
         } else {
             ui.label("Peer capabilities: not received yet.");
