@@ -22,6 +22,7 @@ import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.ParcelUuid;
@@ -40,7 +41,6 @@ public final class HdtBridge {
             UUID.fromString("cdb4ef02-2eaa-4b0e-b1d9-7e8cd2d9b3c1");
     private static final int REQUEST_CODE = 0x4844;
     private static final int WIRE_SIZE = 12;
-    private static final int FLAG_HDT_PHY = 1 << 0;
 
     private static volatile Activity activity;
     private static volatile byte[] localCapabilities = new byte[WIRE_SIZE];
@@ -179,7 +179,7 @@ public final class HdtBridge {
     }
 
     private static boolean initializeAdapter(Activity host) {
-        manager = (BluetoothManager) host.getSystemService(Activity.BLUETOOTH_SERVICE);
+        manager = (BluetoothManager) host.getSystemService(Context.BLUETOOTH_SERVICE);
         if (manager == null) {
             setStatus("Android Bluetooth service is unavailable");
             return false;
@@ -222,48 +222,9 @@ public final class HdtBridge {
         return bytes[10] == 0 && bytes[11] == 0;
     }
 
-    private static boolean mutuallySupportsHdt(byte[] peer) {
-        if (!validRecord(peer) || !validRecord(localCapabilities)) return false;
-        int localKnown = (localCapabilities[6] & 0xff) | ((localCapabilities[7] & 0xff) << 8);
-        int localSupported = (localCapabilities[8] & 0xff) | ((localCapabilities[9] & 0xff) << 8);
-        int peerKnown = (peer[6] & 0xff) | ((peer[7] & 0xff) << 8);
-        int peerSupported = (peer[8] & 0xff) | ((peer[9] & 0xff) << 8);
-        return (localKnown & peerKnown & FLAG_HDT_PHY) != 0
-                && (localSupported & peerSupported & FLAG_HDT_PHY) != 0;
-    }
-
-    private static void requestHdtIfMutual(BluetoothGatt gatt, BluetoothDevice peer) {
-        if (Build.VERSION.SDK_INT < 37 || !mutuallySupportsHdt(remoteCapabilities)) {
-            setStatus("Capabilities exchanged; HDT is not mutually confirmed, keeping standard LE");
-            return;
-        }
-        try {
-            gatt.setPreferredPhy(
-                    BluetoothDevice.PHY_LE_HDT_MASK,
-                    BluetoothDevice.PHY_LE_HDT_MASK,
-                    BluetoothDevice.PHY_OPTION_NO_PREFERRED);
-            setStatus("Mutual HDT support confirmed; HDT PHY preference requested (awaiting callback)");
-        } catch (SecurityException error) {
-            setStatus("Capability exchange succeeded, but Bluetooth connect permission is unavailable");
-        }
-    }
-
-    private static void requestHdtIfMutual(BluetoothGattServer server, BluetoothDevice peer) {
-        if (Build.VERSION.SDK_INT < 37 || !mutuallySupportsHdt(remoteCapabilities)) {
-            setStatus("Capabilities exchanged; HDT is not mutually confirmed, keeping standard LE");
-            return;
-        }
-        try {
-            server.setPreferredPhy(
-                    peer,
-                    BluetoothDevice.PHY_LE_HDT_MASK,
-                    BluetoothDevice.PHY_LE_HDT_MASK,
-                    BluetoothDevice.PHY_OPTION_NO_PREFERRED);
-            setStatus("Mutual HDT support confirmed; HDT PHY preference requested (awaiting callback)");
-        } catch (SecurityException error) {
-            setStatus("Capability exchange succeeded, but Bluetooth connect permission is unavailable");
-        }
-    }
+    // This milestone exchanges application capability metadata only.
+    // Actual controller-level HDT/EKS/TAK/IPU activation remains a separate
+    // platform-integration phase; do not call setPreferredPhy here.
 
     private static synchronized void connectToPeripheral(BluetoothDevice device) {
         if (connecting || clientGatt != null || device == null) return;
@@ -357,13 +318,12 @@ public final class HdtBridge {
                 setStatus("Peer capability record received; mutual feature set computed in Rust");
             }
             if (responseNeeded) gattServer.sendResponse(device, requestId, response, 0, null);
-            if (response == BluetoothGatt.GATT_SUCCESS) requestHdtIfMutual(gattServer, device);
         }
 
         @Override
         public void onPhyUpdate(BluetoothDevice device, int txPhy, int rxPhy, int statusCode) {
             phyStatus = formatPhy(statusCode, txPhy, rxPhy);
-            setStatus("Peripheral PHY callback: " + phyStatus);
+            setStatus("Peripheral PHY callback (passive observation): " + phyStatus);
         }
     };
 
@@ -452,14 +412,13 @@ public final class HdtBridge {
                 setStatus("Peer capability write failed (code " + statusCode + ")");
                 return;
             }
-            setStatus("Bidirectional capability exchange complete; Rust computes the intersection");
-            requestHdtIfMutual(gatt, gatt.getDevice());
+            setStatus("Bidirectional capability exchange complete; Rust computes the feature intersection");
         }
 
         @Override
         public void onPhyUpdate(BluetoothGatt gatt, int txPhy, int rxPhy, int statusCode) {
             phyStatus = formatPhy(statusCode, txPhy, rxPhy);
-            setStatus("Central PHY callback: " + phyStatus);
+            setStatus("Central PHY callback (passive observation): " + phyStatus);
         }
     };
 
